@@ -99,7 +99,8 @@ void ProbeEngine::handleInputEvent(const Common::Event &event,uint32 &lastUpdate
 	if (crestTombsBusy() || windGateBusy() || graveyardOpening() || armorBusy() || specimenBusy() || armoryBusy() || galleryBusy() || crestTombsBusy() || windGateBusy() || tigerBusy() || greenhouseBusy() || shotgunBusy() || darkRoomBusy() || fireplaceBusy() || pianoBusy()) return;
 	if (captureKey(key,event.type==Common::EVENT_KEYDOWN,event.kbdRepeat)) return;
 	if (_boxOpen || _inventoryOpen || !_dialogPages.empty() || _saveMenuMode != kSaveMenuNone) {
-		const bool navigationRepeat=(_boxOpen || (_inventoryOpen && !_examineOpen && !_mapOpen && !_filesOpen)) &&
+		const bool navigationRepeat=(_boxOpen || (_inventoryOpen && !_examineOpen && !_mapOpen && !_filesOpen) ||
+			(_bookRead == 3 && !_inventoryOpen && !_dialogPages.empty())) &&
 			(key==Common::KEYCODE_UP || key==Common::KEYCODE_DOWN || key==Common::KEYCODE_LEFT || key==Common::KEYCODE_RIGHT || key==Common::KEYCODE_PAGEUP || key==Common::KEYCODE_PAGEDOWN);
 		if (event.type == Common::EVENT_KEYDOWN && !_focusPaused && (!event.kbdRepeat || navigationRepeat)) {
 			if(!_inventoryOpen && !_dialogPages.empty() && dialogRevealing() && (key==Common::KEYCODE_RETURN || key==Common::KEYCODE_KP_ENTER || key==Common::KEYCODE_SPACE || key==Common::KEYCODE_y)){
@@ -111,7 +112,11 @@ void ProbeEngine::handleInputEvent(const Common::Event &event,uint32 &lastUpdate
 			else if (_inventoryOpen && _examineOpen) examinationKey(key);
 			else if (_saveMenuMode != kSaveMenuNone && _dialogPages.empty()) saveMenuKey(key);
 			else if (_inventoryOpen) inventoryKey(key);
-			else if (!_inventoryOpen && (key == Common::KEYCODE_ESCAPE || (dialogChoice() && key == Common::KEYCODE_n))) closeDialog(false);
+			else if (_bookRead == 3 && !_inventoryOpen && !_dialogPages.empty() && (key == Common::KEYCODE_LEFT || key == Common::KEYCODE_PAGEUP)) {
+				if (_dialogPage > 0) { --_dialogPage; _dialogRevealAll = true; if (_sound) _sound->confirm(); }
+			} else if (_bookRead == 3 && !_inventoryOpen && !_dialogPages.empty() && (key == Common::KEYCODE_RIGHT || key == Common::KEYCODE_PAGEDOWN)) {
+				if (_dialogPage + 1 < _dialogPages.size()) { ++_dialogPage; _dialogRevealAll = true; if (_sound) _sound->confirm(); }
+			} else if (!_inventoryOpen && (key == Common::KEYCODE_ESCAPE || (dialogChoice() && key == Common::KEYCODE_n))) closeDialog(false);
 			else if (!_inventoryOpen && (key == Common::KEYCODE_RETURN || key==Common::KEYCODE_KP_ENTER || (!dialogChoice() && key == Common::KEYCODE_SPACE) || (dialogChoice() && key == Common::KEYCODE_y))) closeDialog(true);
 			draw();
 		}

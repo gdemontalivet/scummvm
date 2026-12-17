@@ -23,8 +23,9 @@ bool ProbeEngine::interactSpecimen(){
  if(event==0){
   const uint item=specimenFileItem(_progress);if(!item)return true;
   CampaignFlags candidate=_progress.campaign;candidate.set(3,item==208 ? 482:490);
-  Common::String text;if(!originalFileText(item-200,candidate,text) || !showMessage(text))return true;
-  _progress.campaign=candidate;_bookRead=3;_fileReturnMode=0;_inventoryOpen=false;_examineOpen=false;
+  const uint fileId=(item-200==8 && candidate.get(3,490)) ? 28U:(item-200);
+  Common::String text;if(!originalFileText(item-200,candidate,text) || !openFileDocument(fileId,text,0))return true;
+  _progress.campaign=candidate;
   debug("HD specimen file: original world%u acquired through AEV0, no bag slot",item);return true;
  }
  _specimenReturnCut=_cameraIndex;_specimenItem=0;

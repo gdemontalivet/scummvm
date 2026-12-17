@@ -1128,7 +1128,7 @@ bool LaboratoryOwner::interact() {
 		CampaignFlags nextFlags = e._progress.campaign;
 		nextFlags.set(3, fs.bit);
 		Common::String text;
-		if (e.originalFileText(fs.fileId, nextFlags, text) && e.showMessage(sanitizeLabMessage(text, false), false)) {
+		if (e.originalFileText(fs.fileId, nextFlags, text) && e.openFileDocument(fs.fileId, sanitizeLabMessage(text, false), 0)) {
 			e._progress.campaign = nextFlags;
 			e._events[fs.event].enabled = false;
 			e._staticRaster.clear();

@@ -43,7 +43,8 @@ bool ProbeEngine::bindNativeEnemyBodies(){
  //Only actors whose actual constructor/controller published source body fields
  //may enter this registry. Other actor families need their own physical owner.
  for(auto&a:_enemies.actors){
-  if(a.model>=_enemies.models.size()||!ordinaryZombieModel(_enemies.models[a.model].name)||!a.physicalBody.bound){_status="Current enemy lacks an implemented native source body";return false;}
+  const Common::String &modelName=a.model<_enemies.models.size()?_enemies.models[a.model].name:Common::String();
+  if(a.model>=_enemies.models.size()||!(ordinaryZombieModel(modelName)||(crimsonZombieModel(modelName)&&modelName!="em1b"))||!a.physicalBody.bound){_status="Current enemy lacks an implemented native source body";return false;}
   if((a.nativeBodyIdentity.high>>16)!=0xffffU){
    const auto live=_nativeActorLives.resolve4EC610(a.nativeBodyIdentity);bool found=false;
    for(const auto&owner:_nativeEnemyBodies)if(owner&&live.owner==owner.get()&&live.life==&owner->life()){found=true;break;}

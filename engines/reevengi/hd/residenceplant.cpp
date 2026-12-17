@@ -2,6 +2,7 @@
 #include "engines/reevengi/hd/residenceplant.h"
 #include "engines/reevengi/hd/engine.h"
 #include "engines/reevengi/hd/residencebookcase.h"
+#include "engines/reevengi/hd/roomcollision.h"
 #include "engines/reevengi/hd/cabinitems.h"
 #include "common/config-manager.h"
 #include "common/file.h"
@@ -236,6 +237,70 @@ bool ResidencePlantOwner::load(const ProgressState &p) {
 	}
 }
 
+bool ResidencePlantOwner::loadHangingManAsset() {
+	if (_hangingManLoaded)
+		return true;
+	Common::File f;
+	ArcIndex arc;
+	if (!f.open(Common::FSNode(ConfMan.getPath("path").join("nativePC/arc/em/em11.arc"))) ||
+	    !arc.load(f, _e._status))
+		return false;
+	Common::Array<uint> groups;
+	const uint rawGroups[6] = {1, 3, 21, 23, 33, 41};
+	for (uint i = 0; i < 6; ++i)
+		groups.push_back(rawGroups[i]);
+	const Common::String resource = "model\\em\\em11\\em11";
+	SceneActorModel parsedModel;
+	parsedModel.resource = resource;
+	Common::Array<MotionClip> parsedMotions;
+	for (uint i = 0; i < arc.entries().size(); ++i) {
+		const ArcEntry &entry = arc.entries()[i];
+		if (entry.type == 0x58a15856 && entry.path == resource) {
+			Common::Array<byte> data;
+			if (!parsedModel.mesh.vertices.empty() ||
+			    !arc.readEntry(f, i, data, _e._status) ||
+			    !decodePlayerMesh(data, parsedModel.mesh, _e._status, &groups) ||
+			    !decodeSkeleton(data, parsedModel.bones, _e._status))
+				return false;
+		} else if (entry.type == 0x76820d81 && entry.path == "motion\\em\\em10\\em10_000") {
+			Common::Array<byte> data;
+			if (!parsedMotions.empty() ||
+			    !arc.readEntry(f, i, data, _e._status) ||
+			    !decodeMotions(data, parsedMotions, _e._status))
+				return false;
+		}
+	}
+	if (parsedModel.mesh.vertices.empty() || parsedModel.bones.empty() ||
+	    parsedMotions.size() <= 94 || !parsedMotions[94].frames) {
+		_e._status = "Hanging researcher model or clip 94 is absent";
+		return false;
+	}
+	if (!loadModelMaterials(f, arc, resource, parsedModel.mesh.materialNames,
+	                        parsedModel.materials, parsedModel.textures, _e._status))
+		return false;
+	_hangingManModel = parsedModel;
+	_hangingManMotions = parsedMotions;
+	_hangingManLoaded = true;
+	return true;
+}
+
+bool ResidencePlantOwner::poseHangingMan() {
+	if (!_hangingManLoaded || !_hangingManPresent ||
+	    _hangingManMotions.size() <= 94 || !_hangingManMotions[94].frames)
+		return false;
+	Common::Array<Math::Vector3d> pose;
+	Common::Array<Math::Matrix4> world;
+	if (!posePlayer(_hangingManModel.mesh, _hangingManModel.bones, &_hangingManMotions[94],
+	                _hangingFrame, pose, _e._status, false, &world))
+		return false;
+	Common::Array<Math::Vector3d> normals;
+	if (!poseNormals(_hangingManModel.mesh, _hangingManModel.bones, world, normals))
+		normals = _hangingManModel.mesh.normals;
+	_hangingManPose = pose;
+	_hangingManNormals = normals;
+	return true;
+}
+
 bool ResidencePlantOwner::load401(const ProgressState &p) {
 	auto &e = _e;
 	if (e._events.size() < 7 || e._doors.size() < 3)
@@ -261,6 +326,28 @@ bool ResidencePlantOwner::load401(const ProgressState &p) {
 		if (!e.loadPickupModels(e._pickups))
 			return false;
 	}
+
+	_hangingManPresent = false;
+	_hangingManPose.clear();
+	_hangingManNormals.clear();
+	_hangingFrame = 0.0f;
+	_hangingSoundTimer = 0.0f;
+	_hangingSoundPhase = 0;
+
+	if (!p.campaign.get(1, 178)) {
+		if (!loadHangingManAsset())
+			return false;
+		_hangingManPosition = Math::Vector3d(39.29999923706055f, 0.0f, 125.30000305175781f);
+		_hangingManYaw = 0.0f;
+		_hangingManPresent = true;
+		if (!poseHangingMan())
+			return false;
+		if (!e._roomCollision ||
+		    !bindRoomAuxiliaryCollision(e._file, e._archive, "room\\sbc\\st04\\r401\\r4010_ob", 0, 0x20, *e._roomCollision, e._status))
+			return false;
+		rebuildRoomPlayerCollision(*e._roomCollision, true, e._collisionMesh);
+	}
+
 	return true;
 }
 
@@ -849,13 +936,10 @@ bool ResidencePlantOwner::interact() {
 			flags.set(3, 339);
 			flags.set(3, 491);
 			Common::String text;
-			if (!e.originalFileText(10, flags, text) || !e.showMessage(text, false))
+			if (!e.originalFileText(10, flags, text) || !e.openFileDocument(10, text, 0))
 				return false;
 			e._progress.campaign = flags;
 			e._events[2].enabled = false;
-			e._bookRead = 3;
-			e._fileReturnMode = 0;
-			e._inventoryOpen = e._examineOpen = false;
 			return true;
 		}
 		return false;
@@ -1078,16 +1162,13 @@ bool ResidencePlantOwner::dialog(bool accept) {
 		CampaignFlags flags = e._progress.campaign;
 		flags.set(3, 485);
 		Common::String text;
-		if (!e.originalFileText(12, flags, text) || !e.showMessage(text, false)) {
+		if (!e.originalFileText(12, flags, text) || !e.openFileDocument(12, text, 0)) {
 			if (_savedCut < e._cameras.size())
 				e.loadBackground(_savedCut);
 			return true;
 		}
 		e._progress.campaign = flags;
 		e._events[8].enabled = true;
-		e._bookRead = 3;
-		e._fileReturnMode = 0;
-		e._inventoryOpen = e._examineOpen = false;
 		_pendingCutRestore = true;
 		return true;
 	}
@@ -1163,6 +1244,7 @@ bool ResidencePlantOwner::dialog(bool accept) {
 		e._dialogPage = 0;
 		if (e._bookRead == 3) {
 			e._bookRead = 0;
+			e._readingFileId = -1;
 			e._examineOpen = false;
 			e._inventoryOpen = false;
 			e._filesOpen = false;
@@ -1783,6 +1865,25 @@ bool ResidencePlantOwner::update(uint32 elapsed) {
 	if (!e._dialogPages.empty() || _bookPuzzleOpen)
 		return false;
 
+	if (_room == 0x01) {
+		if (!_hangingManPresent)
+			return false;
+		_hangingFrame = fmodf(_hangingFrame + units, 60.0f);
+		if (!poseHangingMan()) {
+			_failed = true;
+			return false;
+		}
+		_hangingSoundTimer += units;
+		while (_hangingSoundTimer >= 60.0f) {
+			_hangingSoundTimer -= 60.0f;
+			const uint32 roll = e._campaignRandom.next();
+			if ((roll & 0x10U) != 0 && e._sound) {
+				e._sound->roomCue(0x14U + (_hangingSoundPhase & 1U));
+				_hangingSoundPhase ^= 1U;
+			}
+		}
+		return true;
+	}
 	if (_room == 0x04) {
 		updateSpiders(units);
 		return true;
@@ -1804,6 +1905,20 @@ void ResidencePlantOwner::draw(Graphics::Surface &surface, const RoomProjection 
 
 	RoomDiffuseLighting lighting;
 	const bool hasRoomLight = prepareRoomDiffuseLighting(_e._roomGeometry, flash.roomCut, flash.lightGroup, lighting, _e._status);
+
+	// r401: Hanging researcher prop (!1/178)
+	if (_room == 0x01) {
+		if (_hangingManPresent && _hangingManLoaded && !_hangingManPose.empty()) {
+			if (hasRoomLight)
+				drawRoomModelBanded(surface, _hangingManModel, projection, _hangingManPosition, _hangingManYaw, depth, _hangingManPose, _hangingManNormals, lighting, flash);
+			else
+				drawPlayer(surface, _hangingManModel.mesh, projection, _hangingManPosition, _hangingManYaw, depth,
+				           _e._showTextures ? &_hangingManModel.materials : nullptr,
+				           _e._showTextures ? &_hangingManModel.textures : nullptr,
+				           &_hangingManPose, &flash, &_hangingManNormals);
+		}
+		return;
+	}
 
 	// r404: Giant Spiders (uEm20)
 	if (_room == 0x04 && _spiderModelLoaded && !_spiders.empty()) {

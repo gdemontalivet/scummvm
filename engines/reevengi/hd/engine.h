@@ -622,6 +622,7 @@ private:
 	bool verifyAppearance();
 	bool loadGameFonts();
 	GameFont _dialogFont, _subtitleFont, _hudFont;
+	bool loadUiAtlas(const char *archivePath, const char *resource, uint width, SceneTexture &target, uint height = 0, Common::String *errorOut = nullptr);
 	bool loadInventoryArt();
 	bool loadItemBoxArt();
 	bool updateInventoryPulse(uint32 elapsed);
@@ -630,7 +631,7 @@ private:
 	InventoryPulse _inventoryPulse;
 	void drawInventory(Graphics::Surface &screen);
 	void compactInventoryUI();
-	void drawInventorySprite(Graphics::Surface &screen,const Common::Rect &source,const Common::Rect &target,bool dim=false,const SceneTexture *texture=nullptr,uint32 tint=0xffffffff);
+	void drawInventorySprite(Graphics::Surface &screen,const Common::Rect &source,const Common::Rect &target,bool dim=false,const SceneTexture *texture=nullptr,uint32 tint=0xffffffff,bool flipX=false);
 	void inventoryKey(Common::KeyCode key);
 	SceneTexture _inventoryAtlas, _itemBoxAtlas;
 	int _inventoryMenu = -1, _inventoryHeader = -1;
@@ -859,14 +860,25 @@ private:
 	bool originalFileText(uint id,const CampaignFlags &flags,Common::String &text);
 	bool collectedFileText(uint id, Common::String &text);
 	Common::Array<uint> collectedFiles() const;
+	bool openFileDocument(uint id, const Common::String &text, uint returnMode);
 	bool showCollectedFile(uint id, uint returnMode);
 	void openFiles();
 	void fileMenuKey(Common::KeyCode key);
 	void drawFiles(Graphics::Surface &screen);
+	void drawFileDocument(Graphics::Surface &screen);
+	bool loadFileUiArt();
+	const SceneTexture *loadFileDocumentArt(uint resolvedId);
 	bool verifyWhistle();
 	bool verifyStorageKey();
 	bool _filesOpen=false;
 	uint _fileSelection=0, _fileReturnMode=1; // 0 world, 1 inventory, 2 files.
+	int _readingFileId=-1;
+	SceneTexture _fileControlsAtlas, _fileSubscrAtlas;
+	struct FileDocumentArt {
+		Common::String stem;
+		SceneTexture texture;
+	};
+	Common::Array<FileDocumentArt> _fileDocumentCache;
 	bool openBookFile();
 	bool updateBookReading(uint32 elapsed);
 	bool updateItemTransform(uint32 elapsed);

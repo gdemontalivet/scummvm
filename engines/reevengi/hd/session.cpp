@@ -3,6 +3,8 @@
  */
 #include "engines/reevengi/hd/engine.h"
 #include "engines/reevengi/hd/residencebath.h"
+#include "engines/reevengi/hd/residenceshelf.h"
+#include "engines/reevengi/hd/residencebridge.h"
 #include "engines/reevengi/hd/cabinitems.h"
 #include "engines/reevengi/hd/texture.h"
 #include "engines/reevengi/hd/render.h"
@@ -252,6 +254,8 @@ int ProbeEngine::currentInteraction() const {
 		if (pickup.item==22 && !_graveyard.tomb.opened) continue;
 		if ((pickupAvailable(pickup,_progress) && corridorPickupVisible(pickup)) && pickup.event < _events.size() && canReachWorldPickup(_stage,_room,_events[pickup.event],_playerPosition,_playerYaw)) return pickup.event;
 	}
+ if(!_customRoom && _stage==4 && _room==6 && _residenceShelf && !_residenceShelf->busy() && _events.size()>4 && canReachEvent(_events[4],_playerPosition,_playerYaw))return 4;
+ if(!_customRoom && _stage==4 && _room==0x0d && _residenceBridge && !_residenceBridge->busy() && _events.size()>8 && canReachEvent(_events[8],_playerPosition,_playerYaw))return 8;
  if(!_customRoom && _stage==2 && _room==0x16)
   for(uint i:{0U,1U,5U})if(i<_events.size() && canReachEvent(_events[i],_playerPosition,_playerYaw))return i;
 	if (!_customRoom && _stage==1 && _room==0x0b && _graveyard.tomb.opened && _progress.campaign.get(3,106) && _events.size()>5) {
@@ -479,8 +483,8 @@ void ProbeEngine::useInventoryItem() {
 void ProbeEngine::closeDialog(bool accept) {
  const bool kitchenAnswer=_kitchen.question;
  if(crestTombsDialog(accept) || windGateDialog(accept) || specimenDialog(accept) || fuelRefillDialog(accept) || jewelryDialog(accept) || armoryDialog(accept) || galleryDialog(accept) || cryptBossDialog(accept) || cryptMaskDialog(accept) || greenhouseDialog(accept) || cabinItemDialog(accept))return;
-	if (accept && _dialogPage + 1 < _dialogPages.size()) { ++_dialogPage;_dialogRevealMs=0;_dialogRevealAll=false; return; }
- if(residenceRoomsDialog(accept))return;
+	if (accept && _dialogPage + 1 < _dialogPages.size()) { ++_dialogPage;_dialogRevealMs=0;_dialogRevealAll=(_bookRead==3); return; }
+ if(residenceRoomsDialog(accept)){if(!_bookRead)_readingFileId=-1;return;}
  const uint tigerGem=accept ? _tiger.pendingGem:0;_tiger.pendingGem=0;
 	const bool drainBath=accept && _pendingBathroomDrain;_pendingBathroomDrain=false;
  if(_residenceBath)_residenceBath->dialog(accept);
@@ -576,8 +580,8 @@ void ProbeEngine::closeDialog(bool accept) {
 	if (repairEastDoor && _stage == 2 && _room == 7) acknowledgeEastDoorRepair(_progress);
 	if (fragileDoor >= 0) useDoor(fragileDoor);
 	if (nextDiscard && showDoorMessage(38,true)) _pendingDiscardKey = nextDiscard;
-	if (readBook && !openBookFile()) { _bookRead=0; _examineOpen=false; _inventoryOpen=true; _inventoryNotice=_status; }
-	if (finishBook) { _bookRead=0; _examineOpen=false; _inventoryOpen=_fileReturnMode!=0; _filesOpen=_fileReturnMode==2; }
+	if (readBook && !openBookFile()) { _bookRead=0; _readingFileId=-1; _examineOpen=false; _inventoryOpen=true; _inventoryNotice=_status; }
+	if (finishBook) { _bookRead=0; _readingFileId=-1; _examineOpen=false; _inventoryOpen=_fileReturnMode!=0; _filesOpen=_fileReturnMode==2; }
 	if(lastBookNotice){_inventoryOpen=true;_examineOpen=true;}
 	if(takeFilm && !completeKennethFilm()){_notice="The film could not be collected.";_noticeUntil=_system->getMillis()+5000;}
 	if(takeFireplaceMap && collectFireplaceMap()){const GameMessage *message=findMessageById(_roomMessages,4);if(message && showMessage(message->text))_showFireplaceMap=true;}
@@ -586,7 +590,7 @@ void ProbeEngine::closeDialog(bool accept) {
 }
 
 bool ProbeEngine::dialogRevealing() const {
-	return !_dialogPages.empty() && !_dialogRevealAll && uint64(_dialogRevealMs)*30/1000<Common::U32String(_dialogPages[_dialogPage],Common::kUtf8).size();
+	return _bookRead!=3 && !_dialogPages.empty() && !_dialogRevealAll && uint64(_dialogRevealMs)*30/1000<Common::U32String(_dialogPages[_dialogPage],Common::kUtf8).size();
 }
 bool ProbeEngine::updateDialogPresentation(uint32 elapsed){
 	if(_focusPaused || _gameMenuOpen || !dialogRevealing() || !elapsed)return false;
@@ -605,6 +609,7 @@ void ProbeEngine::drawDialog(Graphics::Surface &screen) {
 	const Graphics::Font *font = &_dialogFont;
 	const uint32 white = screen.format.RGBToColor(210,216,220), green = screen.format.RGBToColor(115,218,170);
 	if (_inventoryOpen) { drawInventory(screen); return; }
+	if (_bookRead == 3 && !_dialogPages.empty()) { drawFileDocument(screen); return; }
 
 	// Bottom-anchor the complete page, keeping its position stable while
 	// letters appear. Short inspections should not leave a seven-line gap.

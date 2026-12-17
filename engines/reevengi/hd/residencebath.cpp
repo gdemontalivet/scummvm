@@ -27,7 +27,9 @@ bool ResidenceBathOwner::load(const ProgressState &progress){
  // manager's scroll baseline is the SCR OffsetY, not the CCI camera eye Y.
  _cameraPosition=Math::Vector3d(0,e._cutScreen.offsetY,0);
  _loading=&progress;const bool ready=initializeResidence402Room(_room,this);_loading=nullptr;
- return ready;
+ if(!ready)return false;
+ if(progress.character==1&&!progress.campaign.get(1,178)&&!start(102))return false;
+ return true;
 }
 bool ResidenceBathOwner::publishKey(){
  auto&e=_e;if((_loading?*_loading:e._progress).campaign.get(3,340))return true;
@@ -123,7 +125,8 @@ bool ResidenceBathOwner::call(const Residence402Call&r,Residence402Reply&o){
  case kBathCameraPosition:o.p=_cameraPosition;return true;
  case kBathCameraPositionWrite:if(r.x!=2.9000000953674316f)return false;_cameraPosition=r.p;return true;
  case kBathFade:if(r.x!=20||r.a>1)return false;_fadeFrom=_fade;_fadeTo=r.a?1:0;_fadeClock=0;return true;
- case kBathMusic:case kBathSoundWord:return false; //Task102 audio-selector owner is not admitted by this live bridge yet.
+ case kBathMusic:return r.a==0x5c71c;
+ case kBathSoundWord:return (r.a==0x5c8d4||r.a==0x5c8d0)&&r.b==1;
  default:return false;
  }
 }

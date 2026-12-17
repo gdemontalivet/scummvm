@@ -669,7 +669,7 @@ bool ProbeEngine::loadRoom(uint stage, uint room, const Math::Vector3d *spawn, u
 	_pendingTypewriter = false; _pendingSlotAction = false; _saveMenuMode = kSaveMenuNone;
 	_pendingDoor = _pendingFragileDoor = -1; _pendingEastDoorRepair = false; _pendingDiscardKey = 0; _discardAfterMessage = 0; _boxOpen = false;
 	_itemTransform=0; _itemTransformFrame=0; _lastBookNotice=false; _searchedPickup=_searchedReturnCut=-1; _searchedTimer=0;
-	_examineOpen=false; _pendingExamineItem=0; _bookRead=0; _bookPickupReturnCut=-1; _filesOpen=false; _fileReturnMode=1;_mapOpen=false;
+	_examineOpen=false; _pendingExamineItem=0; _bookRead=0; _readingFileId=-1; _bookPickupReturnCut=-1; _filesOpen=false; _fileReturnMode=1;_mapOpen=false;
 	_playerPosition = position; _spawnPosition = position;
 	_playerYaw = yaw; _spawnYaw = yaw;
 	_roomMode = true;
@@ -1256,7 +1256,9 @@ bool ProbeEngine::updatePlayerControl(uint32 elapsed) {
 	const float forward = float(_keys[0]) - float(_keys[1]);
 	const float turn = float(_keys[3] || _keys[5]) - float(_keys[2] || _keys[4]);
 	// Positive Y rotation turns left in the right-handed room coordinates.
-	_playerYaw = fmodf(_playerYaw - turn * seconds * 2,float(2*M_PI));
+	_playerYaw -= turn * seconds * 2;
+	while (_playerYaw > float(M_PI)) _playerYaw -= float(2 * M_PI);
+	while (_playerYaw < -float(M_PI)) _playerYaw += float(2 * M_PI);
 	const uint motion = playerLocomotionMotion(_progress.health,_progress.maxHealth,_progress.poisonFlags,int(forward),_running);
 	const float start = motion == _motionIndex ? _motionFrame : 0;
 	Math::Vector3d translation; float nextFrame = start;
@@ -1469,40 +1471,42 @@ void ProbeEngine::draw() {
 			font->drawString(screen,_audioStatus.empty() ? "Audio: room music + effects   F10: volume   L: flash   J: hold lightning" : "Audio: "+_audioStatus,sc(12),sc(104),screen->w - sc(24),white);
 			font->drawString(screen, "I: equip weapon   Ctrl: ready   Space: attack   Up/Down: aim   R: reload", sc(12), sc(120), screen->w - sc(24), white);
 		}
-		const int door = facingDoor(_doors, _playerPosition, _playerYaw);
-		Common::String prompt = Common::String::format("r%u%02x  Enter: interact  I: inventory  F6: saved games  H: help", _stage, _room);
-		if (_customRoom) {
-			prompt = _customData.name+"   W/S: walk   A/D: turn   Shift: run   R: reset";
-			const CustomPortal *portal = usableCustomPortal(_customData,_playerPosition,_playerYaw);
-			if (portal) prompt = !portal->prompt.empty() ? portal->prompt :
-				(portal->file == "entrance-hall.orcr" ? "Enter: return to the stair lobby" : "Enter: open the doors to the study");
-		}
-		if (door >= 0) prompt = _itemRules.door(_doors[door].key,_doors[door].page,_progress).action == kDoorOpen ? "Enter: open door" : "Enter: check door";
-		const int interaction = currentInteraction();
-		if(interaction==currentPoolPlatform()&&interaction>=0)prompt="Enter: use lift";
-		else if (interaction >= 0) prompt = _events[interaction].type == 7 ? "Enter: climb ladder" : _events[interaction].type == 10 ? "Enter: examine" : _events[interaction].type == 6 ? "Enter: use typewriter" : _events[interaction].type == 8 ? "Enter: open item box" : "Enter: take item";
-		if (_windGate.loaded && interaction==0) prompt="Enter: examine signpost";
-		const int medicalContact=medicalActorContact();
-		if (medicalContact>=0) prompt=_storyActors[medicalContact].npc==3 ? "Enter: talk to Rebecca" : "Enter: check on Richard";
-		if(interaction==currentCrestTomb() && interaction>=0)prompt="Enter: examine tomb";
-		if (interaction==currentArmorPedestal() && interaction>=0) prompt="Enter: examine pedestal";
-		if (_gamepad.used()) {
-			if (prompt.hasPrefix("Enter:")) prompt="A:"+prompt.substr(6);
-			else prompt=Common::String::format("r%u%02x  Stick/D-pad: move  A: interact  Y: inventory  Start: menu",_stage,_room);
-		}
-		if (_system->getMillis() < _noticeUntil) prompt = _notice;
-		if (!_progress.health) prompt=_gamepad.used() ? "You died.  Start: game menu / Load Game" : "You died.  Esc: game menu  F6: saved games  F9: saved games";
-		if (!_gameOver.active && !diningClockBusy() && !_boxOpen && !_inventoryOpen && _saveMenuMode==kSaveMenuNone && _dialogPages.empty()) {
-			drawHealth(*screen,sc(564),sc(12));
-			if (firearmItem(_progress.equippedWeapon)) {
-				const uint eq=_progress.equippedWeapon;
-				const char *wName=(eq==15)?"Barry's 44 Magnum":(eq==11)?"Magnum":(eq==13)?"Assault Shotgun":(eq==6)?"Shotgun":(eq>=7&&eq<=10)?"Grenade Launcher":(eq==12)?"Flamethrower":(eq==14)?"Rocket Launcher":(eq==4)?"Self-Defense Gun":"Handgun";
-				screen->fillRect(Common::Rect(sc(558),sc(38),sc(788),sc(58)),black);
-				font->drawString(screen,Common::String::format("%s %u / %u  Reserve %u",wName,_progress.firearmRounds(eq),firearmCapacity(eq),_progress.inventory.count(firearmAmmunition(eq))),sc(564),sc(42),sc(220),white);
+		if (_showInfo) {
+			const int door = facingDoor(_doors, _playerPosition, _playerYaw);
+			Common::String prompt = Common::String::format("r%u%02x  Enter: interact  I: inventory  F6: saved games  H: help", _stage, _room);
+			if (_customRoom) {
+				prompt = _customData.name+"   W/S: walk   A/D: turn   Shift: run   R: reset";
+				const CustomPortal *portal = usableCustomPortal(_customData,_playerPosition,_playerYaw);
+				if (portal) prompt = !portal->prompt.empty() ? portal->prompt :
+					(portal->file == "entrance-hall.orcr" ? "Enter: return to the stair lobby" : "Enter: open the doors to the study");
 			}
+			if (door >= 0) prompt = _itemRules.door(_doors[door].key,_doors[door].page,_progress).action == kDoorOpen ? "Enter: open door" : "Enter: check door";
+			const int interaction = currentInteraction();
+			if(interaction==currentPoolPlatform()&&interaction>=0)prompt="Enter: use lift";
+			else if (interaction >= 0) prompt = (!_customRoom && _stage == 4 && ((_room == 6 && interaction == 4) || (_room == 0x0d && interaction == 8))) ? "Enter: climb ladder" : _events[interaction].type == 7 ? "Enter: climb ladder" : _events[interaction].type == 10 ? "Enter: examine" : _events[interaction].type == 6 ? "Enter: use typewriter" : _events[interaction].type == 8 ? "Enter: open item box" : "Enter: take item";
+			if (_windGate.loaded && interaction==0) prompt="Enter: examine signpost";
+			const int medicalContact=medicalActorContact();
+			if (medicalContact>=0) prompt=_storyActors[medicalContact].npc==3 ? "Enter: talk to Rebecca" : "Enter: check on Richard";
+			if(interaction==currentCrestTomb() && interaction>=0)prompt="Enter: examine tomb";
+			if (interaction==currentArmorPedestal() && interaction>=0) prompt="Enter: examine pedestal";
+			if (_gamepad.used()) {
+				if (prompt.hasPrefix("Enter:")) prompt="A:"+prompt.substr(6);
+				else prompt=Common::String::format("r%u%02x  Stick/D-pad: move  A: interact  Y: inventory  Start: menu",_stage,_room);
+			}
+			if (_system->getMillis() < _noticeUntil) prompt = _notice;
+			if (!_progress.health) prompt=_gamepad.used() ? "You died.  Start: game menu / Load Game" : "You died.  Esc: game menu  F6: saved games  F9: saved games";
+			if (!_gameOver.active && !diningClockBusy() && !_boxOpen && !_inventoryOpen && _saveMenuMode==kSaveMenuNone && _dialogPages.empty()) {
+				drawHealth(*screen,sc(564),sc(12));
+				if (firearmItem(_progress.equippedWeapon)) {
+					const uint eq=_progress.equippedWeapon;
+					const char *wName=(eq==15)?"Barry's 44 Magnum":(eq==11)?"Magnum":(eq==13)?"Assault Shotgun":(eq==6)?"Shotgun":(eq>=7&&eq<=10)?"Grenade Launcher":(eq==12)?"Flamethrower":(eq==14)?"Rocket Launcher":(eq==4)?"Self-Defense Gun":"Handgun";
+					screen->fillRect(Common::Rect(sc(558),sc(38),sc(788),sc(58)),black);
+					font->drawString(screen,Common::String::format("%s %u / %u  Reserve %u",wName,_progress.firearmRounds(eq),firearmCapacity(eq),_progress.inventory.count(firearmAmmunition(eq))),sc(564),sc(42),sc(220),white);
+				}
+			}
+			screen->fillRect(Common::Rect(0, screen->h-sc(24), screen->w, screen->h), black);
+			if (!_gameOver.active && !diningClockBusy() && !_boxOpen && !_inventoryOpen && _saveMenuMode == kSaveMenuNone && !(_windGate.loaded && _windGate.dialog)) font->drawString(screen, prompt, sc(12), screen->h-sc(18), screen->w-sc(24), white);
 		}
-		screen->fillRect(Common::Rect(0, screen->h-sc(24), screen->w, screen->h), black);
-		if (!_gameOver.active && !diningClockBusy() && !_boxOpen && !_inventoryOpen && _saveMenuMode == kSaveMenuNone && !(_windGate.loaded && _windGate.dialog)) font->drawString(screen, prompt, sc(12), screen->h-sc(18), screen->w-sc(24), white);
 		if(_gameOver.active){
 			drawGameOver(*screen,_gameOverArt,_gameOver.milliseconds*.03f);
 			if(_gameOver.milliseconds>=12000 && !_gameMenuOpen && _saveMenuMode==kSaveMenuNone)
@@ -1579,7 +1583,9 @@ bool ProbeEngine::updateGameplayStep(uint32 elapsed){
  //bookcase post work must run AFTER this player phase, so its alignment
  //request waits until the next step. This never advances a model clock.
  if(snapshotPlayer&&_dialogPages.empty()&&!_doorTransition.active()&&(_nativePlayer.life.query&0x20)&&!((_nativeControl.word30|_nativeControl.word34)&1)&&!applyNativePlayerPushYaw())return false;
+ const uint prevStage = _stage, prevRoom = _room;
  const bool shelfPlayerChanged=beforeResidenceShelfPlayer(elapsed);
+ if (_stage != prevStage || _room != prevRoom) return true;
 		const bool playerChanged = !_focusPaused && updatePlayer(elapsed);
  const bool shelfContactChanged=afterResidenceShelfPlayer(elapsed);
   // Native Cabin staging keeps armed idle206 at the event's authored anchor.

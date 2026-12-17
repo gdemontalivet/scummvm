@@ -174,8 +174,7 @@ bool ProbeEngine::updateBookReading(uint32 elapsed) {
 	if (_bookRead!=2 || _focusPaused || !_inventoryOpen || !_dialogPages.empty() || !elapsed) return false;
 	_bookFrame=MIN(float(_bookModel.motions[0].frames-1),_bookFrame+MIN<uint32>(elapsed,100)*0.03f);
 	if (_bookFrame>=_bookModel.motions[0].frames-1) {
-		Common::String text; if (!bookFileText(text) || !showMessage(text)) return false;
-		_bookRead=3; _examineOpen=false; _inventoryOpen=false;
+		Common::String text; if (!bookFileText(text) || !openFileDocument(2, text, _fileReturnMode)) return false;
 	}
 	return true;
 }

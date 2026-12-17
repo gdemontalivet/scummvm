@@ -28,7 +28,8 @@ public:
  bool call(const Residence406Call&,Residence406Reply&)override;
  bool beforePlayer(uint32);bool afterPlayer(uint32);bool update(uint32);
  bool interact();bool dialog(bool);bool readReport(uint);
- bool busy()const{return _push.active()||_message||_pending100||_scenario;}
+ bool busy()const{return _push.active()||_message||_pending100||_scenario||(_queued[4]&&!_tasks[4].removed);}
+ bool choicePending()const{return _message;}
  bool unsafeSave()const;
  bool failed()const{return _failed;}
  bool resolvePushTarget(uint32,uint32,PlayerPushAnchorTarget*&)override;

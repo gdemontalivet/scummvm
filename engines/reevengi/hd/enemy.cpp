@@ -12,6 +12,7 @@ bool ordinaryZombieModel(const Common::String &name) {
 bool ordinaryZombieProfile(uint stage, uint room, uint persistentId, const Common::String &name) {
  if(stage==4 && room==6)return persistentId==575&&name=="em15";
  if(stage==4 && room==2)return persistentId==530&&name=="em11";
+ if(stage==4 && room==1)return persistentId==529&&name=="em11";
  if(stage==3 && room==0x13)return persistentId==429 && name=="em15";
  if(stage==2 && room==0x1c)return ((persistentId==138 || persistentId==139) && name=="em10") || (persistentId==147 && name=="em11");
 	if(stage==1 && room==14)return (persistentId==519 && name=="em11") || (persistentId==520 && name=="em12");
@@ -347,7 +348,11 @@ bool advanceEnemyPresentation(EnemyActor &actor, const Common::Array<MotionClip>
 	    !(actor.frame>=0 && actor.frame<=10000)) return false;
 	if (actor.waking && ((actor.motion!=117 && actor.motion!=118) || motions.size()<=111 || !motions[111].frames)) return false;
 	const float next=actor.frame+MIN<uint32>(elapsed,100)*0.03f;
-	if (actor.waking && next>=motions[actor.motion].frames-1) { actor.motion=111; actor.frame=0; actor.waking=false; actor.controller=1; return true; }
+	if (actor.waking && next>=motions[actor.motion].frames-1) {
+		actor.motion=111; actor.frame=0; actor.waking=false; actor.controller=1;
+		if (actor.physicalBody.bound) actor.physicalBody.enter(OrdinaryZombieBody::kStanding);
+		return true;
+	}
 	const float frame=actor.waking ? next : playbackFrame(motions[actor.motion],next);
 	if (frame==actor.frame) return false;
 	actor.frame=frame; return true;
@@ -363,6 +368,7 @@ void stairwellEnemyPatterns(const CampaignFlags &flags,uint configuration,Common
 }
 int enemyPattern(uint stage, uint room, const CampaignFlags &flags, uint configuration) {
 	if(configuration>3)return -1;
+ if(stage==4 && room==1)return flags.get(1,178) ? 0 : -1;
  // r30062b560 fallback/revisits. The first r11b approach can defer this
  // pattern to AEV2/event103 and original scene e300_01 in the room owner.
  if(stage==3 && room==0)return 0;
@@ -434,6 +440,7 @@ bool zombiePresentation(uint family, const EnemySpawn &spawn, ZombiePresentation
   parsed.idle=parsed.initialMotion=111;parsed.walk=113;parsed.initialController=1;out=parsed;return true;
  }
 	const bool crimson=spawn.setting==10 || spawn.setting==13 || spawn.setting==15;
+	const bool snappedNoose=family==32 && spawn.type==1 && spawn.number==0 && fabsf(spawn.position.y()+0.249405f)<0.05f;
 	if ((family!=20 && family!=32) || (spawn.type!=0 && !(family==32 && (spawn.type==5 || (spawn.type==1 && (crimson || spawn.setting==0 || spawn.setting==3 || spawn.setting==4)))) && !(family==20 && (spawn.type==1 || spawn.type==2))) || spawn.setting>15) return false;
 	if (family==32 && !crimson && ((spawn.setting>1 && spawn.setting!=3 && spawn.setting!=4) || (spawn.flags&0x2000))) return false;
 	if (family==20 && !crimson && (spawn.type==1 || spawn.type==2) && spawn.setting!=0 && spawn.setting!=3) return false;
@@ -453,6 +460,7 @@ bool zombiePresentation(uint family, const EnemySpawn &spawn, ZombiePresentation
 		parsed.groups.push_back(35);
 		if(spawn.type==2 || spawn.type==5)parsed.groups.push_back(40);
 		parsed.groups.push_back(41);
+		if(snappedNoose)parsed.groups.push_back(4);
 	}
 	uint gait=(spawn.flags>>10)&3;
 	if (spawn.flags&0x4000) gait+=4;
@@ -481,7 +489,7 @@ bool zombiePresentation(uint family, const EnemySpawn &spawn, ZombiePresentation
 	if (family==32 && (spawn.setting==0 || spawn.setting==1 || spawn.setting==3 || spawn.setting==4)) {
 		// uEm15 initializer5ba110: type1 selects em11 (c3e888),
   // type5 selects em15; type0 selects em10. Keep non-Crimson states only.
-  if(spawn.type==1){parsed.archive="em11";parsed.model="em11";parsed.groups.insert_at(2,21);}
+  if(spawn.type==1){parsed.archive="em11";parsed.model="em11";parsed.groups.insert_at(2,21);if(snappedNoose)parsed.groups.push_back(4);}
 		// uEm15 variant 0 resolves to em10, not the variant-5 em15 model.
 		if (spawn.type==5) {
 			parsed.archive="em15"; parsed.model="em15"; parsed.groups.clear();

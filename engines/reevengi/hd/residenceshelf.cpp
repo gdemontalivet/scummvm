@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "residenceshelf.h"
+#include "residencebath.h"
 #include "residenceentrance.h"
 #include "residencebridge.h"
 #include "residencebees.h"
@@ -66,7 +67,7 @@ bool ResidenceShelfOwner::load(const ProgressState&p){
 bool ResidenceShelfOwner::spawn(){
  auto&e=_e;EnemyScene scene;auto random=e._campaignRandom;
  if(!e.prepareEnemies(4,6,e._enemySpawns,_loading?*_loading:e._progress,scene,random,0))return false;
- if(scene.actors.size()>1||(!scene.actors.empty()&&(scene.actors[0].persistentId!=575||scene.models[scene.actors[0].model].name!="em15")))return false;
+ if(scene.actors.size()>1||(!scene.actors.empty()&&(scene.actors[0].persistentId!=575||scene.actors[0].model>=scene.models.size()||(scene.models[scene.actors[0].model].name!="em15"&&scene.models[scene.actors[0].model].name!="em55"))))return false;
  if(!e.clearNativeEnemyBodies())return false;e._enemies=scene;e._campaignRandom=random;
  if(!e.bindNativeEnemyBodies())return false;_preloaded.reset();return true;
 }
@@ -114,7 +115,9 @@ bool ResidenceShelfOwner::call(const Residence406Call&r,Residence406Reply&o){
  case kBookCollisionBridge:case kBookCollisionBind:{
   const bool bridge=r.operation==kBookCollisionBridge;
   if(!e._roomCollision||r.a!=(bridge?1U:2U)||r.b!=(bridge?0x20U:2U))return false;
-  return bindRoomAuxiliaryCollision(e._file,e._archive,bridge?"room\\sbc\\st04\\r406\\r4061_ob":"room\\sbc\\st04\\r406\\r4062_pl",r.a,r.b,*e._roomCollision,e._status);}
+  if(!bindRoomAuxiliaryCollision(e._file,e._archive,bridge?"room\\sbc\\st04\\r406\\r4061_ob":"room\\sbc\\st04\\r406\\r4062_pl",r.a,r.b,*e._roomCollision,e._status))return false;
+  rebuildRoomPlayerCollision(*e._roomCollision,true,e._collisionMesh);
+  return true;}
  case kBookRegisterBridge:if(r.a>=4||(r.b!=105&&r.b!=106)||_pointCallbacks[r.a])return false;_pointCallbacks[r.a]=r.b;return true;
  case kBookRegister:if(r.a!=2||r.b!=104||_actionCallback)return false;_actionCallback=r.b;return true;
  case kBookIdentity:{uint id=0;return r.a==575&&r.b==1&&enemyPersistentId(4,6,0,id)&&id==575;}
@@ -169,14 +172,17 @@ bool ResidenceShelfOwner::update(uint32 elapsed){
 }
 bool ResidenceShelfOwner::interact(){
  if(busy())return true;auto&e=_e;if(!_actionCallback||!e._events[4].enabled||!canReachEvent(e._events[4],e._playerPosition,e._playerYaw))return false;
- if(!start(_actionCallback))_failed=true;else e._events[4].enabled=false;return true;
+ if(!start(_actionCallback)){_failed=true;return true;}
+ e._events[4].enabled=false;
+ if(_actionCallback>=100&&_actionCallback<107&&!advanceResidence406Task(_tasks[_actionCallback-100],this)){_failed=true;return false;}
+ return true;
 }
 bool ResidenceShelfOwner::dialog(bool accept){if(!_message)return false;_answer=accept?0:1;_message=false;return true;}
 bool ResidenceShelfOwner::readReport(uint index){
  auto&e=_e;if(index>=e._pickups.size()||e._pickups[index].item!=211)return false;
  const auto&p=e._pickups[index];if(!pickupAvailable(p,e._progress)||!canReachWorldPickup(4,6,e._events[9],e._playerPosition,e._playerYaw))return true;
- auto flags=e._progress.campaign;flags.set(3,484);Common::String text;if(!e.originalFileText(11,flags,text)||!e.showMessage(text))return true;
- e._progress.campaign=flags;e._events[9].enabled=false;e._bookRead=3;e._fileReturnMode=0;e._inventoryOpen=e._examineOpen=false;return true;
+ auto flags=e._progress.campaign;flags.set(3,484);Common::String text;if(!e.originalFileText(11,flags,text)||!e.openFileDocument(11,text,0))return true;
+ e._progress.campaign=flags;e._events[9].enabled=false;return true;
 }
 bool ResidenceShelfOwner::unsafeSave()const{
  if(busy())return true;const auto&flags=_e._progress.campaign;if(flags.get(1,136)||flags.get(1,156))return false;
@@ -195,7 +201,10 @@ bool ProbeEngine::residenceBeesBusy()const{
         (_heliportEnding&&_heliportEnding->busy());
 }
 bool ProbeEngine::campaignOwnersDialogChoice()const{
- return (_residenceBees&&_residenceBees->choicePending())||
+ return (_residenceShelf&&_residenceShelf->choicePending())||
+        (_residenceBath&&_residenceBath->choicePending())||
+        (_residenceBridge&&_residenceBridge->choicePending())||
+        (_residenceBees&&_residenceBees->choicePending())||
         (_residenceAqua&&_residenceAqua->choicePending())||
         (_residencePlant&&_residencePlant->choicePending())||
         (_mansionReturn&&_mansionReturn->dialogChoice())||
@@ -218,8 +227,12 @@ bool ProbeEngine::interactResidenceRooms(){
  return false;
 }
 bool ProbeEngine::beforeResidenceShelfPlayer(uint32 elapsed){
+ const uint prevStage=_stage,prevRoom=_room;
  bool changed=false;
- if(const auto owner=_residenceShelf)changed|=owner->beforePlayer(elapsed);
+ if(const auto owner=_residenceShelf){
+  changed|=owner->beforePlayer(elapsed);
+  if(_stage!=prevStage||_room!=prevRoom)return true;
+ }
  if(const auto owner=_residenceEntrance)changed|=owner->beforePlayer(elapsed);
  if(const auto owner=_residenceBridge)changed|=owner->beforePlayer(elapsed);
  return changed;

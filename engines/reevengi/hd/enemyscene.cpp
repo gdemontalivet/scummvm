@@ -81,7 +81,7 @@ bool ProbeEngine::prepareEnemies(uint stage, uint room, const EnemySpawns &spawn
 		if(progress.zombieBurned(persistentId))continue;
 		// Source47F340 restores pending bodies and due Crimson counterparts
   // from the persistent global corpse manager without clearing bank2.
-		const bool ordinary=ordinaryZombieProfile(stage,room,persistentId,presentation.model);
+		bool ordinary=ordinaryZombieProfile(stage,room,persistentId,presentation.model);
   const CorpseMemory *corpse=ordinary && progress.campaign.get(2,persistentId) ? findCorpse(progress.corpses,persistentId):nullptr;
   const uint restore=corpse ? corpseRestoreKind(*corpse,progress.corpses.clock,progress.campaign.get(1,47)):0;
   if(corpse && restore==2)continue;
@@ -96,6 +96,7 @@ bool ProbeEngine::prepareEnemies(uint stage, uint room, const EnemySpawns &spawn
    if(!zombiePresentation(group.resources[spawn.index],appearance,presentation))return false;
   }
 		if (progress.campaign.get(2,persistentId) && !ordinary) continue;
+		if (converted) ordinary = false;
 		// Each source actor retains its scene-local model. Scene-local
 		// assets avoid evicting models still referenced by the loaded room.
 		Common::File file; ArcIndex archive; EnemyModel model;
@@ -112,12 +113,18 @@ bool ProbeEngine::prepareEnemies(uint stage, uint room, const EnemySpawns &spawn
 			// Hold the ordinary death pose until a subsequent room creation
    // finds the original absolute deadline due and bank1/47 enabled.
 			actor.maxHealth=300; actor.health=0; actor.motion=23; actor.combatPhase=3;
+			actor.physicalBody.initialize();
+			actor.physicalBody.enter(OrdinaryZombieBody::kDown);
+			actor.physicalBody.enter(OrdinaryZombieBody::kDead);
 		} else if (canine) {
 			if (!initializeDog(spawn,model,actor,rng,progress.supplyDifficulty)) return false;
 		} else {
 			if (ordinary) {
 				if((spawn.setting<=1||spawn.setting==3||spawn.setting==4)&&!(spawn.flags&0x2000))actor.physicalBody.initialize();
 				actor.turnRate=6.2831854820251465f/(270+rng.nextByte()); actor.behavior=rng.nextByte();
+			} else if (!ordinary && converted && presentation.model!="em1b") {
+				actor.physicalBody.initialize();
+				if (actor.frozen) actor.physicalBody.enter(OrdinaryZombieBody::kDown);
 			}
 			if (!(presentation.model=="em1b" ? initializeCryptBossHealth(spawn.hpSetting,rng,actor,progress.supplyDifficulty) : initializeCrimsonHealth(spawn.hpSetting,rng,actor,progress.supplyDifficulty))) return false;
 			if (ordinary) rng.nextByte(); // Common setup's initial shared vocal interval.
@@ -278,8 +285,21 @@ bool ProbeEngine::updateEnemySimulation(uint32 elapsed,bool *bodyFrame) {
 			actor=next; _campaignRandom=random; changed=true; continue;
 		}
 		if (actor.combatPhase) {
+			if (actor.combatPhase==3) {
+				if (next.physicalBody.bound && next.physicalBody.enter(OrdinaryZombieBody::kDead)) { actor=next; changed=true; }
+				continue;
+			}
+			if (next.physicalBody.bound) {
+				if (next.combatPhase==2) next.physicalBody.enter(OrdinaryZombieBody::kDown);
+				else if (next.combatPhase==1 && !next.headFallPending) next.physicalBody.enter(OrdinaryZombieBody::kFalling);
+			}
 			CampaignRandom random=_campaignRandom; Math::Vector3d delta;
 			if (!advanceCrimsonFall(next,model,elapsed,random,delta)) continue;
+			if (next.physicalBody.bound) {
+				if (next.combatPhase==3) { next.physicalBody.enter(OrdinaryZombieBody::kDown); next.physicalBody.enter(OrdinaryZombieBody::kDead); }
+				else if (next.combatPhase==2) next.physicalBody.enter(OrdinaryZombieBody::kDown);
+				else if (next.waking) next.physicalBody.enter(OrdinaryZombieBody::kRecovering);
+			}
 			moveInRoom(collision,next.position,delta);
 			if (!poseEnemy(model,next,_status)) continue;
 			actor=next; _campaignRandom=random; changed=true; continue;
@@ -324,6 +344,7 @@ bool ProbeEngine::updateEnemySimulation(uint32 elapsed,bool *bodyFrame) {
 			moveInRoom(collision,next.position,delta);
 		}
 		if (!advanceEnemyPresentation(next,model.motions,elapsed) || !poseEnemy(model,next,_status)) continue;
+		if (actor.waking && !next.waking && next.physicalBody.bound) next.physicalBody.enter(OrdinaryZombieBody::kStanding);
 		actor=next; changed=true;
 	}
 	return changed;

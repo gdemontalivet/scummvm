@@ -15,9 +15,9 @@ bool ProbeEngine::interactKeeperRoom(){
  // 207 is the original file encoding200+7, never a bag item. Reading and
  // collecting it must succeed even with all six/eight bag slots occupied.
  if(!_progress.campaign.get(3,480) && canReachEvent(_events[10],_playerPosition,_playerYaw)){
-  Common::String text;if(!collectedFileText(7,text) || !showMessage(text))return true;
+  Common::String text;if(!collectedFileText(7,text) || !openFileDocument(7,text,0))return true;
   _progress.campaign.set(3,480);_keeper.diaryPresented=true;_events[12].enabled=true;
-  _bookRead=3;_fileReturnMode=0;_inventoryOpen=false;_examineOpen=false;return true;
+  return true;
  }
  if(!_keeper.opened && !_keeper.alternate && canReachEvent(_events[13],_playerPosition,_playerYaw)){
   _keeper.event.phase=0; // The next update preflights the complete encounter.

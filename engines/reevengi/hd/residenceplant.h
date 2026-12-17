@@ -82,6 +82,17 @@ private:
 
 	// r401 state
 	RoomPickup _suicideNotePickup;
+	SceneActorModel _hangingManModel;
+	Common::Array<MotionClip> _hangingManMotions;
+	Common::Array<Math::Vector3d> _hangingManPose;
+	Common::Array<Math::Vector3d> _hangingManNormals;
+	Math::Vector3d _hangingManPosition;
+	float _hangingManYaw = 0.0f;
+	float _hangingFrame = 0.0f;
+	float _hangingSoundTimer = 0.0f;
+	uint _hangingSoundPhase = 0;
+	bool _hangingManLoaded = false;
+	bool _hangingManPresent = false;
 
 	// r404 state
 	RoomPickup _redBookPickup;
@@ -145,6 +156,9 @@ private:
 	bool load40c(const ProgressState &p);
 	bool load40f(const ProgressState &p);
 
+	bool loadHangingManAsset();
+	bool poseHangingMan();
+
 	bool loadSpiderAsset();
 	bool poseSpider(SpiderActor &s);
 	void updateSpiders(float units);
@@ -182,6 +196,10 @@ public:
 		return _pendingBathPlug || _pendingWhiteBook || _pendingBookReorder || _pendingDispenserItem != 0 || _pendingThrowBottle;
 	}
 	bool failed() const { return _failed; }
+
+	bool hangingManPresent() const { return _hangingManPresent; }
+	float hangingFrame() const { return _hangingFrame; }
+	const Common::Array<Math::Vector3d> &hangingManPose() const { return _hangingManPose; }
 
 	bool bookPuzzleOpen() const { return _bookPuzzleOpen; }
 	void solveBooksForVerify();

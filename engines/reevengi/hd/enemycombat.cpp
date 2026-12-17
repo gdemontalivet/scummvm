@@ -27,6 +27,7 @@ bool advanceHandgunCritical(uint &counter,uint difficulty,CampaignRandom &random
 bool enemyPersistentId(uint stage, uint room, int number, uint &id) {
  if(stage==4&&room==6&&number==0){id=575;return true;} //Original CBDD50.
  if(stage==4&&room==2&&number==0){id=530;return true;} //Original CBDB40.
+ if(stage==4&&room==1&&number==0){id=529;return true;}
  if(stage==3 && room==0 && number>=0 && number<3){id=531+number;return true;} // Source CD4484.
  if(stage==3 && room==0x13 && number==0){id=429;return true;} // Source CBD000.
  if(stage==2 && room==0x1c && number>=0 && number<4){static const uint ids[]={138,139,146,147};id=ids[number];return true;}

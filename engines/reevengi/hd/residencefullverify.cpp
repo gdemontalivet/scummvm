@@ -1,12 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "engines/reevengi/hd/engine.h"
 #include "engines/reevengi/hd/residenceaqua.h"
+#include "engines/reevengi/hd/residencebath.h"
 #include "engines/reevengi/hd/residenceplant.h"
+#include "engines/reevengi/hd/residenceshelf.h"
+#include "engines/reevengi/hd/residencebridge.h"
 #include "engines/reevengi/hd/residencebookcase.h"
 #include "engines/reevengi/hd/cabinitems.h"
 #include "common/config-manager.h"
 #include "common/debug.h"
 #include "common/fs.h"
+#include "common/savefile.h"
 #include "common/system.h"
 #include "engines/util.h"
 #include "image/png.h"
@@ -551,7 +555,7 @@ bool ProbeEngine::verifyResidenceCampaign() {
 			return fail("Gallery Key (item 30, 3/384) was not collected in r412");
 	}
 
-	// 5. r401: Suicide Note (file item 210, FileMes 10 -> 3/339 & 3/491)
+	// 5. r401 & r402: Hanging researcher prop (!1/178), r4010_ob collision, Suicide Note (210 -> 3/339 & 3/491), & Jill r402 task102 rope-snap -> floor zombie 529
 	{
 		ProgressState p;
 		p.startChris();
@@ -561,6 +565,43 @@ bool ProbeEngine::verifyResidenceCampaign() {
 			return fail("Could not load r401");
 		if (!_residencePlant || _residencePlant->failed() || !_events[2].enabled)
 			return fail("r401 Suicide Note AEV 2 did not initialize");
+		if (!_residencePlant->hangingManPresent() || !_enemies.actors.empty() || _residencePlant->targetCount() != 0)
+			return fail("r401 hanging researcher prop did not initialize cleanly when !1/178");
+
+		// Auxiliary obstacle r4010_ob blocks walking through the dangling legs at (32.0f, 0.0f, 132.0f)
+		Math::Vector3d obProbe(-20.0f, -0.249f, 132.0f);
+		moveInRoom(_collisionMesh, obProbe, Math::Vector3d(52.0f, 0.0f, 0.0f));
+		if ((obProbe - Math::Vector3d(32.0f, obProbe.y(), 132.0f)).length() < 15.0f)
+			return fail("r4010_ob auxiliary obstacle did not block walking into (32, 0, 132)");
+
+		// Step into cut 1 (-300.0f, 0.0f, 120.0f) facing (39.3f, 0.0f, 125.3f), tick 10 frames for swaying clip 94, and capture
+		_playerPosition = Math::Vector3d(-300.0f, 0.0f, 120.0f);
+		float g = _playerPosition.y();
+		if (floorHeight(_collisionMesh, _playerPosition.x(), _playerPosition.z(), 0.0f, 40.0f, 40.0f, g))
+			_playerPosition.y() = g;
+		_playerYaw = atan2f(39.3f - _playerPosition.x(), 125.3f - _playerPosition.z());
+		if (!loadBackground(1) || !updatePose())
+			return fail("Could not set up r401 cut 1 view of hanging researcher");
+		const Common::Array<Math::Vector3d> poseBefore = _residencePlant->hangingManPose();
+		const float frameBefore = _residencePlant->hangingFrame();
+		if (poseBefore.empty())
+			return fail("r401 hanging researcher initial pose is empty");
+		for (uint t = 0; t < 10; ++t)
+			updateGameplayStep(33);
+		const Common::Array<Math::Vector3d> &poseAfter = _residencePlant->hangingManPose();
+		bool poseMoved = false;
+		for (uint v = 0; v < poseAfter.size() && v < poseBefore.size(); ++v) {
+			if ((poseAfter[v] - poseBefore[v]).length() > 0.01f) {
+				poseMoved = true;
+				break;
+			}
+		}
+		if (_residencePlant->hangingFrame() <= frameBefore || !poseMoved)
+			return fail("r401 hanging researcher clip 94 sway pose did not advance over 10 frames");
+		loadBackground(1);
+		if (!captureScene("r401-hanging-man.png"))
+			return fail("Failed to capture r401-hanging-man.png");
+
 		if (!placeAtEvent(2))
 			return fail("Could not reach r401 Suicide Note AEV 2");
 		// Desk holds both Handgun Magazine (AEV 3, 3/256) and Suicide Note (AEV 2, 3/339 & 3/491);
@@ -568,15 +609,193 @@ bool ProbeEngine::verifyResidenceCampaign() {
 		interact();
 		if (_dialogPages.empty())
 			return fail("r401 desk interaction did not open dialog");
+		if (_bookRead == 3) {
+			if (!captureScreen("r401-suicide-note-ui.png"))
+				return fail("Failed to capture r401-suicide-note-ui.png");
+			if (_dialogPages.size() > 1) {
+				closeDialog(true);
+				if (!captureScreen("r401-suicide-note-page2-ui.png"))
+					return fail("Failed to capture r401-suicide-note-page2-ui.png");
+			}
+		}
 		dismiss(true);
 		if (!_progress.campaign.get(3, 339)) {
 			interact();
-			if (_dialogPages.empty())
-				return fail("r401 Suicide Note did not open file reader pages");
+			if (_dialogPages.empty() || _bookRead != 3)
+				return fail("r401 Suicide Note did not open Document Reader UI");
+			if (!captureScreen("r401-suicide-note-ui.png"))
+				return fail("Failed to capture r401-suicide-note-ui.png");
+			if (_dialogPages.size() > 1) {
+				closeDialog(true);
+				if (!captureScreen("r401-suicide-note-page2-ui.png"))
+					return fail("Failed to capture r401-suicide-note-page2-ui.png");
+			}
 			dismiss(true);
 		}
 		if (!_progress.campaign.get(3, 339) || !_progress.campaign.get(3, 491) || _events[2].enabled)
 			return fail("Reading Suicide Note (210) in r401 did not record file flags");
+		_inventoryOpen = true;
+		openFiles();
+		if (!_filesOpen || !captureScreen("r401-files-menu-ui.png"))
+			return fail("Failed to open/capture styled FILES sub-screen");
+		_filesOpen = _inventoryOpen = false;
+
+		// Jill r401 -> r402 -> r401 rope-snap sequence: task102 sets (1, 178) and spawns floor zombie 529 with snapped noose
+		ProgressState pJill;
+		pJill.startJill();
+		_progress = pJill;
+		if (!loadRoom(4, 0x01, &r401Spawn, 0, 1.6232f, &pJill, false))
+			return fail("Could not load r401 as Jill before bathroom entry");
+		if (!_residencePlant || _residencePlant->failed() || !_residencePlant->hangingManPresent() || !_enemies.actors.empty())
+			return fail("Jill r401 before bathroom entry did not show hanging researcher prop");
+
+		const ProgressState r402JillIn = _progress;
+		const Math::Vector3d r402Spawn(-94.128f, 1.714f, 88.037f);
+		if (!loadRoom(4, 0x02, &r402Spawn, 0, 3.0369f, &r402JillIn, false))
+			return fail("Could not load r402 as Jill for rope-snap task102");
+		if (!_residenceBath || _residenceBath->failed() || _progress.campaign.get(1, 178))
+			return fail("Jill r402 did not initialize cleanly before task102");
+		for (uint t = 0; t < 100; ++t)
+			updateGameplayStep(33);
+		if (!_residenceBath || _residenceBath->failed() || !_progress.campaign.get(1, 178))
+			return fail("Jill r402 task102 did not set 1/178 without failing _residenceBath");
+
+		const ProgressState r401JillAfter = _progress;
+		const Math::Vector3d r401FromBath(-258.223f, -0.249f, 86.234f);
+		if (!loadRoom(4, 0x01, &r401FromBath, 0, 1.5708f, &r401JillAfter, false))
+			return fail("Could not reload r401 as Jill after r402 rope snap");
+		if (!_residencePlant || _residencePlant->failed() || _residencePlant->hangingManPresent())
+			return fail("r401 still displayed hanging researcher prop after 1/178 rope snap");
+		if (_enemies.actors.size() != 1 || _enemies.actors[0].persistentId != 529 ||
+		    _enemies.actors[0].health == 0 || _enemies.models.size() != 1 || _enemies.models[0].name != "em11")
+			return fail("r401 did not spawn reanimated floor zombie 529 (em11) after 1/178 rope snap");
+
+		Math::Vector3d clearProbe(-20.0f, -0.249f, 132.0f);
+		moveInRoom(_collisionMesh, clearProbe, Math::Vector3d(52.0f, 0.0f, 0.0f));
+		if ((clearProbe - Math::Vector3d(32.0f, clearProbe.y(), 132.0f)).length() > 5.0f)
+			return fail("r4010_ob obstacle remained bound after researcher fell from noose");
+
+		_playerPosition = Math::Vector3d(210.0f, -0.249f, -40.0f);
+		if (floorHeight(_collisionMesh, _playerPosition.x(), _playerPosition.z(), 0.0f, 40.0f, 40.0f, g))
+			_playerPosition.y() = g;
+		_playerYaw = atan2f(_enemies.actors[0].position.x() - _playerPosition.x(),
+		                    _enemies.actors[0].position.z() - _playerPosition.z());
+		if (!loadBackground(4) || !updatePose())
+			return fail("Could not set up r401 cut 4 view of reanimated zombie 529");
+		for (uint t = 0; t < 8; ++t)
+			updateGameplayStep(33);
+		loadBackground(4);
+		if (!captureScene("r401-reanimated-zombie.png"))
+			return fail("Failed to capture r401-reanimated-zombie.png");
+	}
+
+	// 5B. r406 Wardrobes + Dead-Corpse 575 Re-Entry + Run-Held Pushing + r406 <-> r40d Hatch Ladder Climb
+	{
+		ProgressState p;
+		p.startChris();
+		p.campaign.set(1, 47);  // Crimson Head revival system active (as in user Slot 2)
+		p.campaign.set(1, 176); // r407 AEV[5] entered
+		p.campaign.set(1, 184); // zombie 575 migrated to r406
+		p.campaign.set(2, 575); // zombie 575 killed on prior visit
+		p.corpses.clock = 100272.92f;
+		p.corpses.rank = 2;
+		CorpseMemory corpse575;
+		corpse575.id = 575;
+		corpse575.position = Math::Vector3d(-93.81f, 0.03f, 86.82f);
+		corpse575.yaw = -1.413f;
+		corpse575.subtype = 5;
+		corpse575.flags = 0x8400;
+		corpse575.deadline = 154272.92f;
+		p.corpses.records.push_back(corpse575);
+		if (!p.collectPickup(6, 6, 19) || !p.equipWeapon(6))
+			return fail("Could not prepare r406 Shotgun state");
+		_progress = p;
+
+		const Math::Vector3d r406Spawn(-185.0f, 0.03f, 85.0f);
+		if (!loadRoom(4, 0x06, &r406Spawn, 0, 1.5708f, &p, false))
+			return fail("Re-entering r406 with dead corpse 575 failed loadRoom");
+		if (!_residenceShelf || _residenceShelf->failed() || !_residenceBookcases[0] || !_residenceBookcases[1])
+			return fail("r406 wardrobes disappeared or ResidenceShelfOwner failed on dead-corpse re-entry");
+
+		// Position Chris viewing both wardrobes in cut 4
+		_playerPosition = Math::Vector3d(103.5f, 0.03f, -150.0f);
+		_playerYaw = float(M_PI);
+		loadBackground(4);
+		updatePose();
+		if (!captureScene("r406-wardrobes-reentry.png"))
+			return fail("Failed to capture r406-wardrobes-reentry.png");
+
+		// Push Slot 0 wardrobe (ido059) straight -Z into back alcove WITH _running = true (controller B / Shift held!)
+		_running = true;
+		_keys[0] = true;
+		for (uint t = 0; t < 260 && _residenceBookcases[0]->controller().position.z() > -328.0f; ++t) {
+			_playerYaw = float(M_PI);
+			updateGameplayStep(33);
+		}
+		_keys[0] = false;
+		for (uint t = 0; t < 120 && (_residenceShelf->busy() || _playerScript); ++t)
+			updateGameplayStep(33);
+		if (_residenceShelf->failed() || _residenceBookcases[0]->controller().position.z() > -320.0f) {
+			_running = false;
+			return fail("r406 left wardrobe (ido059) did not push back along -Z with _running held");
+		}
+
+		// Push Slot 1 wardrobe (ido060) +X (direction 3) to uncover floor hatch WITH unnormalized yaw > +PI & _running = true!
+		_playerPosition = Math::Vector3d(142.0f, 0.03f, -210.8f);
+		float fg = _playerPosition.y();
+		if (floorHeight(_collisionMesh, _playerPosition.x(), _playerPosition.z(), 0.0f, 40.0f, 40.0f, fg))
+			_playerPosition.y() = fg;
+		_playerYaw = -float(M_PI * 1.5); // -270 deg (+90 deg = +X), explicitly testing >|PI| yaw normalization!
+		updatePose();
+		_keys[0] = true;
+		for (uint t = 0; t < 260 && !_progress.campaign.get(1, 156) && !_progress.campaign.get(1, 136); ++t) {
+			_playerYaw = -float(M_PI * 1.5);
+			updateGameplayStep(33);
+		}
+		_keys[0] = false;
+		for (uint t = 0; t < 120 && (_residenceShelf->busy() || _playerScript); ++t)
+			updateGameplayStep(33);
+		_running = false;
+		if (_residenceShelf->failed() || (!_progress.campaign.get(1, 156) && !_progress.campaign.get(1, 136)) || !_events[4].enabled) {
+			debug("HD r406 debug: shelfFailed=%d busy=%d b0=(%.2f,%.2f,%.2f) b1=(%.2f,%.2f,%.2f) f156=%d f136=%d aev4=%d status=%s",
+				int(_residenceShelf->failed()), int(_residenceShelf->busy()),
+				_residenceBookcases[0]->controller().position.x(), _residenceBookcases[0]->controller().position.y(), _residenceBookcases[0]->controller().position.z(),
+				_residenceBookcases[1]->controller().position.x(), _residenceBookcases[1]->controller().position.y(), _residenceBookcases[1]->controller().position.z(),
+				int(_progress.campaign.get(1, 156)), int(_progress.campaign.get(1, 136)), int(_events[4].enabled), _status.c_str());
+			return fail("r406 right wardrobe (ido060) did not push aside to reveal floor hatch ladder AEV 4");
+		}
+		loadBackground(4);
+		if (!captureScene("r406-ladder-revealed.png"))
+			return fail("Failed to capture r406-ladder-revealed.png");
+
+		// Stand at revealed floor hatch AEV 4 and climb down into r40d Residence Basement
+		_playerPosition = Math::Vector3d(205.0f, 0.03f, -225.0f);
+		_playerYaw = float(M_PI);
+		updatePose();
+		if (currentInteraction() != 4)
+			return fail("r406 revealed hatch AEV 4 was not reported by currentInteraction()");
+		interact();
+		if (_dialogPages.empty() || !dialogChoice())
+			return fail("r406 floor hatch ladder did not open synchronous <YN> Climb down prompt");
+		closeDialog(true);
+		for (uint t = 0; t < 8 && !(_stage == 4 && _room == 0x0d); ++t)
+			updateGameplayStep(33);
+		if (_stage != 4 || _room != 0x0d || !_residenceBridge || _residenceBridge->failed())
+			return fail("Confirming r406 hatch ladder did not transition cleanly into r40d Basement");
+
+		// Climb back up from r40d AEV 8 -> r406 and verify wardrobes remain solved & dead corpse 575 does not break re-entry
+		_playerPosition = Math::Vector3d(-2352.47f, 900.0f, -472.0f);
+		_playerYaw = 0.0f;
+		updatePose();
+		if (currentInteraction() != 8)
+			return fail("r40d return ladder AEV 8 was not reported by currentInteraction()");
+		interact();
+		if (_dialogPages.empty() || !dialogChoice())
+			return fail("r40d return ladder AEV 8 did not open <YN> Climb up prompt");
+		closeDialog(true);
+		if (_stage != 4 || _room != 0x06 || !_residenceShelf || _residenceShelf->failed() ||
+		    !_residenceBookcases[0] || !_residenceBookcases[1] || !_events[4].enabled)
+			return fail("Climbing r40d ladder back up into r406 did not preserve solved wardrobes and active hatch");
 	}
 
 	// 6, 7 & 8. r404 -> r40b -> r40a: Spiders & Red Book (90) -> Bathtub & Dagger (112) -> Book Puzzle & Bookcase Slide
@@ -910,7 +1129,25 @@ bool ProbeEngine::verifyResidenceCampaign() {
 			return fail("Chris did not collect Helmet Key (item 48, uses 4, 3/69) after defeating Plant 42");
 	}
 
-	debug("HD Residence full campaign: PASS r407 stall ambush/zombie 575, r411 ladders/map/7-state valve drainage, r40e flooded & drained sharks, r412 Assault Shotgun/shock/box/Neptune electrocution/Gallery Key, r401 Suicide Note, r404 spiders/clue/Red Book/First Aid Box, r40b bathtub/Dagger, r40a White Book/7-spine puzzle/sliding bookcase, r409 V-JOLT mixing, r40f roots withering, and r40c Plant 42 Jill auto-defeat & Chris live boss combat");
+	// Optional read-only smoke test when a copied user Slot 2 save (r403 Residence Save Room) is staged in temp savepath
+	if (!_system->getSavefileManager()->listSavefiles("openre-hd-slot-2-a.sav").empty()) {
+		if (!loadProgress("openre-hd-slot-2") || _stage != 4 || _room != 0x03)
+			return fail("Staged Slot 2 save did not load into r403 Residence Save Room");
+		const ProgressState slot2Base = _progress;
+		const Math::Vector3d r401Entry(-322.906f, -0.249f, 129.989f);
+		if (!loadRoom(4, 0x01, &r401Entry, 0, 1.6232f, &slot2Base, false) ||
+		    !_residencePlant || _residencePlant->failed() || !_residencePlant->hangingManPresent())
+			return fail("Staged Slot 2 save did not show hanging researcher in r401");
+
+		ProgressState slot2R406 = slot2Base;
+		const Math::Vector3d r406Entry(-185.0f, 0.03f, 85.0f);
+		if (!loadRoom(4, 0x06, &r406Entry, 0, 1.5708f, &slot2R406, false) ||
+		    !_residenceShelf || _residenceShelf->failed() || !_residenceBookcases[0] || !_residenceBookcases[1])
+			return fail("Staged Slot 2 save did not spawn both wardrobes in r406");
+		debug("HD Residence Slot 2 smoke: PASS r403 load, r401 hanging researcher, and r406 wardrobes intact");
+	}
+
+	debug("HD Residence full campaign: PASS r407 stall ambush/zombie 575, r411 ladders/map/7-state valve drainage, r40e flooded & drained sharks, r412 Assault Shotgun/shock/box/Neptune electrocution/Gallery Key, r401 hanging researcher/Suicide Note/r402 Jill rope-snap zombie 529, r406 dead-corpse re-entry/wardrobes/hatch ladder, r404 spiders/clue/Red Book/First Aid Box, r40b bathtub/Dagger, r40a White Book/7-spine puzzle/sliding bookcase, r409 V-JOLT mixing, r40f roots withering, and r40c Plant 42 Jill auto-defeat & Chris live boss combat");
 	return true;
 }
 

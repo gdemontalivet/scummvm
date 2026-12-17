@@ -11,11 +11,13 @@ bool ProbeEngine::interactCabinWorldItem(uint index){
  if(!pickupAvailable(p,_progress)||p.event>=_events.size()||!canReachWorldPickup(_stage,_room,_events[p.event],_playerPosition,_playerYaw))return true;
  if(worldFile){
   CampaignFlags candidate=_progress.campaign;candidate.set(3,p.collectedBit);Common::String text;
-  if(!originalFileText(p.item-200,candidate,text)||!showMessage(text))return true;
+  const uint rawId=p.item-200;
+  const uint fileId=rawId==13 ? (candidate.get(3,497) ? 23U:candidate.get(3,496) ? 24U:29U) : (rawId==8 && candidate.get(3,490) ? 28U:rawId);
+  if(!originalFileText(rawId,candidate,text)||!openFileDocument(fileId,text,0))return true;
   _progress.campaign=candidate;
   if(_stage==3&&_room==0x14)configureCabinWorldItemAreas(_events,candidate,_status);
   else if(p.event<_events.size()&&_events[p.event].type==4)_events[p.event].enabled=false;
-  _bookRead=3;_fileReturnMode=0;_inventoryOpen=_examineOpen=false;return true;
+  return true;
  }
  // Generic667BE0: question56 -> actual map GUI9 -> notice57 -> removal.
  // These special item IDs never enter the normal inventory collection path.

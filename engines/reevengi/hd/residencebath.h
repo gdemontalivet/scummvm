@@ -24,6 +24,7 @@ public:
  bool interact();
  bool dialog(bool accept);
  bool busy()const{return _queued[1]&&!_tasks[1].removed;}
+ bool choicePending()const{return _question;}
  bool cropLocked()const{return _mode||busy();}
  float cropY()const{return _cameraPosition.y();}
  float fade()const{return _fade;}

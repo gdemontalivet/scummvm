@@ -68,7 +68,7 @@ bool ProbeEngine::loadCustomRoom(bool followPortal, const CustomPortal *connecti
 	_dialogPages.clear(); _inventoryOpen = false; _saveMenuMode = kSaveMenuNone;
 	_pendingPickup = false; _pendingUseItem = 0; _pendingWorldPickup = -1; _pendingTypewriter = false; _pendingSlotAction = false;
 	_pendingDoor = _pendingFragileDoor = -1; _pendingEastDoorRepair = false; _pendingDiscardKey = 0; _discardAfterMessage = 0; _boxOpen = false;
-	_examineOpen=false; _pendingExamineItem=0;
+	_examineOpen=false; _pendingExamineItem=0; _bookRead=0; _readingFileId=-1; _filesOpen=false;
 	_enemySpawns=EnemySpawns();
 	_enemies=customEnemies;
 	_customZombieAwake = false; _customZombieWaypoint = 0;

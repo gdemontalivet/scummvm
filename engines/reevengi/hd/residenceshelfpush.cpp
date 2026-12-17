@@ -5,6 +5,7 @@
 #include "nativeenemybody.h"
 #include "playerscript.h"
 #include "sourceeuler-body-extension.h"
+#include <cmath>
 namespace Reevengi { namespace HD {
 uint32 residenceMovablePushInput(const ProbeEngine&e){
  return (e._keys[0]?1:0)|(e._keys[1]?2:0)|(e._keys[2]?4:0)|(e._keys[3]?8:0)|(e._running?0x20:0);
@@ -13,6 +14,14 @@ MovablePushPlayer residenceMovablePushPlayer(const ProbeEngine&e){
  MovablePushPlayer out;const auto&p=e._nativePlayer;const auto live=e._nativeActorLives.resolve4EC610(p.life.handle);
  out.present=live.life==&p.life&&live.owner==&e;out.controller=p.primary1430;out.action=p.action1434;
  out.position=e._playerPosition;out.yaw=e._playerYaw;out.input=residenceMovablePushInput(e);
+ if(std::isfinite(out.yaw)){
+  while(out.yaw>float(M_PI))out.yaw-=float(2*M_PI);
+  while(out.yaw<-float(M_PI))out.yaw+=float(2*M_PI);
+ }
+ if(p.primary1430==1&&p.action1434==2){
+  out.action=1;
+  out.input&=~0x20U;
+ }
  out.contactDirection=p.pairContact11B0;out.contactCategory=p.pairLow11B4;out.contactVersion=int16(p.pairHigh11B8>>16);
  out.busyState=e._capture.active()||e._playerDamage.reaction>=0||(e._playerScript&&!e._playerScript->directControl);
  return out;

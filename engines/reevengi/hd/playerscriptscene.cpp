@@ -47,7 +47,7 @@ bool ProbeEngine::assignPlayerScript(uint motion,uint start,uint flags,uint blen
   Common::SharedPtr<CabinPlayerAssets> assets(new CabinPlayerAssets());candidate->assets=assets;
   // Unarmed common motions share the player's original common bank; loading
   // its knife-bank container does not equip or instantiate a weapon.
-  const uint resource=(_activeWeaponBank==0||_activeWeaponBank==2)?1:_activeWeaponBank==3?2:_activeWeaponBank==6?4:_activeWeaponBank==11?3:0;
+  const uint resource=(_activeWeaponBank==11||_activeWeaponBank==15)?3:(_activeWeaponBank==6||_activeWeaponBank==13||(_activeWeaponBank>=7&&_activeWeaponBank<=10)||_activeWeaponBank==12||_activeWeaponBank==14)?4:(_activeWeaponBank>=3&&_activeWeaponBank<=5)?2:1;
   if(!resource||!loadCabinPlayerAssets(ConfMan.getPath("path"),_playerCharacter,resource,*assets,_status)||
      !decodeSourceModelBounds210(candidate->assets->sourceMod,candidate->bounds,_status))return false;
   if(candidate->assets->body.bones.size()!=_bones.size()||candidate->assets->body.mesh.vertices.size()!=_playerMesh.vertices.size()){_status="Current player/script physical model differs";return false;}
@@ -85,7 +85,7 @@ bool ProbeEngine::assignPlayerControlledMotion(uint motion,uint start,uint flags
  }else{
   Common::SharedPtr<ScriptedPlayerState> candidate(new ScriptedPlayerState());
   Common::SharedPtr<CabinPlayerAssets> assets(new CabinPlayerAssets());candidate->assets=assets;
-  const uint resource=(_activeWeaponBank==0||_activeWeaponBank==2)?1:_activeWeaponBank==3?2:_activeWeaponBank==6?4:_activeWeaponBank==11?3:0;
+  const uint resource=(_activeWeaponBank==11||_activeWeaponBank==15)?3:(_activeWeaponBank==6||_activeWeaponBank==13||(_activeWeaponBank>=7&&_activeWeaponBank<=10)||_activeWeaponBank==12||_activeWeaponBank==14)?4:(_activeWeaponBank>=3&&_activeWeaponBank<=5)?2:1;
   if(!resource||!loadCabinPlayerAssets(ConfMan.getPath("path"),_playerCharacter,resource,*assets,_status)||!decodeSourceModelBounds210(assets->sourceMod,candidate->bounds,_status))return false;
   if(assets->body.bones.size()!=_bones.size()||assets->body.mesh.vertices.size()!=_playerMesh.vertices.size()){_status="Current direct player/model physical resources differ";return false;}
   SceneActorTransform actor;actor.position=_playerPosition;actor.rotation=_nativePlayer.normalRotation;

@@ -28,15 +28,17 @@ bool ProbeEngine::loadGameFonts() {
 	atlas.free(); return ok;
 }
 
-static bool loadUiAtlas(const char *archivePath,const char *resource,uint size,SceneTexture &target,Common::String &status) {
+bool ProbeEngine::loadUiAtlas(const char *archivePath,const char *resource,uint width,SceneTexture &target,uint height,Common::String *errorOut) {
 	if (!target.pixels.empty()) return true;
+	Common::String &status = errorOut ? *errorOut : _status;
+	const uint expectedH = height ? height : width;
 	Common::File file; ArcIndex archive; Common::Array<byte> data; Graphics::Surface decoded;
 	if (!file.open(Common::FSNode(ConfMan.getPath("path").join(archivePath))) || !archive.load(file,status)) return false;
 	for (uint i=0;i<archive.entries().size();++i) {
 		const ArcEntry &entry=archive.entries()[i];
 		if (entry.path!=resource || entry.type!=0x241f5deb) continue;
 		if (!archive.readEntry(file,i,data,status) || data.size()<20 || data[13]!=43 || !decodeTexture(data,decoded,status)) return false;
-		if (decoded.w!=int(size) || decoded.h!=int(size)) { decoded.free(); status="Unexpected original inventory atlas dimensions"; return false; }
+		if (decoded.w!=int(width) || decoded.h!=int(expectedH)) { decoded.free(); status="Unexpected original inventory atlas dimensions"; return false; }
 		SceneTexture atlas; atlas.width=decoded.w; atlas.height=decoded.h; atlas.pixels.resize(atlas.width*atlas.height);
 		// Original root pixel 55: BC3 stores Cr/opacity/Cb/Y, with chroma
 		// offset 0.482353003 (not 0.5). Shader converts display RGB to linear
@@ -56,11 +58,11 @@ static bool loadUiAtlas(const char *archivePath,const char *resource,uint size,S
 
 bool ProbeEngine::loadInventoryArt() {
 	return loadGameFonts() && loadUiAtlas("nativePC/arc/id/e_rom/subscr/subscr_eng.arc",
-		"id\\e_rom\\common\\tex\\eng\\sub\\sub_status_00_ID_HQ",2048,_inventoryAtlas,_status);
+		"id\\e_rom\\common\\tex\\eng\\sub\\sub_status_00_ID_HQ",2048,_inventoryAtlas);
 }
 bool ProbeEngine::loadItemBoxArt() {
 	return loadInventoryArt() && loadUiAtlas("nativePC/arc/id/e_rom/subscr/subscr.arc",
-		"id\\e_rom\\common\\tex\\common\\sub\\sub_item_00_ID_HQ",128,_itemBoxAtlas,_status);
+		"id\\e_rom\\common\\tex\\common\\sub\\sub_item_00_ID_HQ",128,_itemBoxAtlas);
 }
 
 // Atlas source rectangles are in original HQ texture pixels; target is in physical screen pixels.
@@ -82,7 +84,7 @@ static uint32 sampleUiBilinear(const SceneTexture &atlas, const Common::Rect &so
 }
 
 void ProbeEngine::drawInventorySprite(Graphics::Surface &screen,
-	const Common::Rect &source,const Common::Rect &target,bool dim,const SceneTexture *texture,uint32 tint) {
+	const Common::Rect &source,const Common::Rect &target,bool dim,const SceneTexture *texture,uint32 tint,bool flipX) {
 	const SceneTexture &atlas=texture ? *texture : _inventoryAtlas;
 	if (source.isEmpty() || target.isEmpty() || source.left<0 || source.top<0 || source.right>int(atlas.width) || source.bottom>int(atlas.height)) return;
 	const float du = float(source.width()) / MAX(1, int(target.width()));
@@ -93,7 +95,7 @@ void ProbeEngine::drawInventorySprite(Graphics::Surface &screen,
 		const float v = source.top + (y - target.top + 0.5f) * dv - 0.5f;
 		uint32 *dstRow = static_cast<uint32 *>(screen.getBasePtr(0, y));
 		for (int x=MAX<int>(0,target.left);x<MIN<int>(screen.w,target.right);++x) {
-			const float u = source.left + (x - target.left + 0.5f) * du - 0.5f;
+			const float u = flipX ? (source.right - (x - target.left + 0.5f) * du - 0.5f) : (source.left + (x - target.left + 0.5f) * du - 0.5f);
 			const uint32 pixel = sampleUiBilinear(atlas, source, u, v);
 			const uint a = ((pixel >> 24) * tintA) / 255;
 			if (!a) continue;

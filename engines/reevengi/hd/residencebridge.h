@@ -27,6 +27,7 @@ public:
  bool interact();
  bool dialog(bool accept);
  bool busy()const{return _push.active()||_droppingCrate>=0||_pendingClimbUp;}
+ bool choicePending()const{return _pendingClimbUp;}
  bool failed()const{return _failed;}
  bool resolvePushTarget(uint32,uint32,PlayerPushAnchorTarget*&)override;
  bool pushTargetYaw(const PlayerPushAnchorTarget&,float&)override;

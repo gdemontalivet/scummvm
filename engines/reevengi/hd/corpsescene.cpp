@@ -64,6 +64,7 @@ bool ProbeEngine::updateRevivedZombie(uint index,uint32 elapsed){
  }
  auto next=actor;
  if(startZombieWake(next,_enemies.models[actor.model].motions) && poseEnemy(_enemies.models[actor.model],next,_status)){
+  if(next.physicalBody.bound)next.physicalBody.enter(OrdinaryZombieBody::kRecovering);
   // Original5EF930/4EB4D0 clears dormancy in BOTH owners. The saved
   // deadline remains due, so later room visits construct a standing Crimson.
   next.activationFlags&=~0x2000;next.revivedProne=false;next.corpseWakeLatched=false;

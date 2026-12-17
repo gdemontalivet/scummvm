@@ -48,10 +48,10 @@ bool ProbeEngine::interactKenneth() {
 }
 bool ProbeEngine::completeKennethFilm() {
  if(!kennethContact() || _progress.campaign.get(3,483))return false;
- Common::String text;if(!collectedFileText(1,text) || !showMessage(text))return false;
+ Common::String text;if(!collectedFileText(1,text) || !openFileDocument(1,text,0))return false;
  // Original event67 requests special file item201 with collected bit483;
  // files do not consume a normal weapon/herb inventory slot.
- _progress.campaign.set(3,483);_notice.clear();_noticeUntil=0;_bookRead=3;_fileReturnMode=0;_inventoryOpen=false;_examineOpen=false;
+ _progress.campaign.set(3,483);_notice.clear();_noticeUntil=0;
  if(_sound)_sound->pickup();debug("HD Kenneth: film file1 acquired, bank3/483; corpse remains");return true;
 }
 } }

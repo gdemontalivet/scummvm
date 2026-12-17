@@ -1178,7 +1178,7 @@ bool MansionReturnOwner::call(const StatueR20cCall &r, StatueR20cReply &reply) {
 			_r20cSlots[2]->query &= ~2U;
 		const int fid = findFileIdForBit(_e._itemRules, r.b);
 		Common::String text;
-		if (fid >= 0 && _e.originalFileText(uint(fid), _e._progress.campaign, text) && _e.showMessage(text, false)) {
+		if (fid >= 0 && _e.originalFileText(uint(fid), _e._progress.campaign, text) && _e.openFileDocument(uint(fid), text, 0)) {
 			_r20cPendingFile = true;
 			_pendingDialog = kDialogR20cModal;
 		} else {
@@ -2088,7 +2088,7 @@ bool MansionReturnOwner::dialog(bool accept) {
 	if (accept && _e._dialogPage + 1 < _e._dialogPages.size()) {
 		++_e._dialogPage;
 		_e._dialogRevealMs = 0;
-		_e._dialogRevealAll = false;
+		_e._dialogRevealAll = (_e._bookRead == 3);
 		return true;
 	}
 
@@ -2099,6 +2099,10 @@ bool MansionReturnOwner::dialog(bool accept) {
 
 	switch (action) {
 	case kDialogR20cModal:
+		if (_e._bookRead == 3) {
+			_e._bookRead = 0;
+			_e._readingFileId = -1;
+		}
 		_r20cChoiceAnswer = accept ? 0 : 1; // 4f66f0: 0 = Yes, 1 = No
 		_r20cPendingMessage = false;
 		_r20cPendingFile = false;
