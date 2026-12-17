@@ -1,0 +1,17 @@
+#include <cxxtest/TestSuite.h>
+#include "engines/reevengi/hd/motionsignalinterval.h"
+#include "common/array.h"
+using namespace Reevengi::HD;
+class HDMotionSignalIntervalTestSuite:public CxxTest::TestSuite {
+ struct Host:MotionSignalIntervalHost{Common::Array<int32>frames;Common::Array<uint>banks,clips;uint loops=0;int32 first=0;bool present=true;bool executeFrame(uint bank,uint clip,int32 frame)override{banks.push_back(bank);clips.push_back(clip);frames.push_back(frame);return true;}bool loopStart(uint32 motion,bool &exists,int32 &frame)override{++loops;exists=present;frame=first;return true;}};
+ static MotionSignalIntervals owned(){MotionSignalIntervals s;s.bound=s.modelPresent=s.enabled=true;s.channelCount=1;s.resourcePresent[0]=s.resourcePresent[2]=true;s.channels[0].motion=26;s.channels[0].weight=1;s.channels[0].end=20;return s;}
+public:
+ void testCatchupExecutesSourceHalfOpenInterval(){auto s=owned();auto&c=s.channels[0];c.flags=2;c.last=1;c.frame=4;Host h;TS_ASSERT(advanceMotionSignalIntervals(s,h));TS_ASSERT_EQUALS(h.frames.size(),3U);TS_ASSERT_EQUALS(h.frames[0],2);TS_ASSERT_EQUALS(h.frames[2],4);TS_ASSERT_EQUALS(c.flags,6U);TS_ASSERT_EQUALS(c.last,4);TS_ASSERT_EQUALS(c.next,5);}
+ void testAnyHistoryOverlapRejectsWholeInterval(){auto s=owned();s.channels[0].historyFrames[0]=4;s.channels[0].historyMotions[0]=26;Host h;TS_ASSERT(executeMotionSignalInterval(s,0,2,6,true,h));TS_ASSERT(h.frames.empty());TS_ASSERT_EQUALS(s.channels[0].historyFrames[0],4);}
+ void testWrappedTailUsesActualMotLoopStart(){auto s=owned();Host h;h.first=1;TS_ASSERT(executeMotionSignalInterval(s,0,19,3,true,h));TS_ASSERT_EQUALS(h.loops,1U);TS_ASSERT_EQUALS(h.frames.size(),4U);TS_ASSERT_EQUALS(h.frames[0],19);TS_ASSERT_EQUALS(h.frames[1],20);TS_ASSERT_EQUALS(h.frames[2],1);TS_ASSERT_EQUALS(h.frames[3],2);TS_ASSERT_EQUALS(s.channels[0].historyFrames[2],-1000);}
+ void testPendingWrapGateSkipsUntilNextFrame(){auto s=owned();auto&c=s.channels[0];c.flags=3;c.last=13;c.next=2;c.frame=1;Host h;TS_ASSERT(advanceMotionSignalIntervals(s,h));TS_ASSERT(h.frames.empty());TS_ASSERT_EQUALS(c.last,13);TS_ASSERT_EQUALS(c.next,2);TS_ASSERT_EQUALS(c.flags,3U);}
+ void testSingleFrameResetsHistoryAndFlags(){auto s=owned();auto&c=s.channels[0];c.flags=7;c.last=30;c.next=31;c.historyFrames[0]=13;c.historyMotions[0]=26;Host h;TS_ASSERT(sampleMotionSignalFrame(s,0,13,h));TS_ASSERT_EQUALS(h.frames.size(),1U);TS_ASSERT_EQUALS(h.frames[0],13);TS_ASSERT_EQUALS(c.flags,0U);TS_ASSERT_EQUALS(c.last,-1);TS_ASSERT_EQUALS(c.next,-1);TS_ASSERT_EQUALS(c.historyFrames[0],13);}
+ void testActualResourceBankAndLowByteClip(){auto s=owned();s.channels[0].motion=0x21a;Host h;TS_ASSERT(executeMotionSignalInterval(s,0,1,2,true,h));TS_ASSERT_EQUALS(h.banks[0],2U);TS_ASSERT_EQUALS(h.clips[0],26U);}
+ void testWeightGateStillAdvancesNormalBookkeeping(){auto s=owned();auto&c=s.channels[0];c.weight=.5f;c.frame=4;Host h;TS_ASSERT(advanceMotionSignalIntervals(s,h));TS_ASSERT(h.frames.empty());TS_ASSERT_EQUALS(c.last,4);TS_ASSERT_EQUALS(c.next,5);TS_ASSERT_EQUALS(c.flags,2U);}
+ void testMissingOwnerRefusesButConfirmedAbsentResourceSkips(){MotionSignalIntervals s;Host h;TS_ASSERT(!advanceMotionSignalIntervals(s,h));s=owned();s.resourcePresent[0]=false;TS_ASSERT(executeMotionSignalInterval(s,0,0,1,true,h));TS_ASSERT(h.frames.empty());s.channels[0].motion=0xffff;TS_ASSERT(sampleMotionSignalFrame(s,0,4,h));TS_ASSERT(h.frames.empty());}
+};

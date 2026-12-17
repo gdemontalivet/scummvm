@@ -1,0 +1,12 @@
+#include <cxxtest/TestSuite.h>
+#include "engines/reevengi/hd/enemycooldowns.h"
+#include <limits>
+class HDEnemyCooldownTestSuite:public CxxTest::TestSuite {
+public:
+ void testConstructorAndSharedDuplicateSlots(){using namespace Reevengi::HD;EnemyCooldowns s;for(uint b=0;b<3;++b)for(uint i=0;i<8;++i){TS_ASSERT_EQUALS(s.ids[b][i],255U);TS_ASSERT_EQUALS(s.timers[b][i],0);}bool allowed=false;TS_ASSERT(insertEnemyCooldown(s,1,0,30,allowed));TS_ASSERT(allowed);TS_ASSERT(insertEnemyCooldown(s,1,0,99,allowed));TS_ASSERT(!allowed);TS_ASSERT_EQUALS(s.timers[1][0],30);TS_ASSERT(insertEnemyCooldown(s,2,0,20,allowed));TS_ASSERT(allowed);}
+ void testExpiryRetainsIdUntilFollowingTick(){using namespace Reevengi::HD;EnemyCooldowns s;bool a=false;TS_ASSERT(insertEnemyCooldown(s,1,0,.5f,a));TS_ASSERT(advanceEnemyCooldowns(s,1));TS_ASSERT_EQUALS(s.timers[1][0],-.5f);TS_ASSERT_EQUALS(s.ids[1][0],0U);TS_ASSERT(insertEnemyCooldown(s,1,0,30,a));TS_ASSERT(!a);TS_ASSERT(advanceEnemyCooldowns(s,0));TS_ASSERT_EQUALS(s.timers[1][0],0);TS_ASSERT_EQUALS(s.ids[1][0],255U);TS_ASSERT(insertEnemyCooldown(s,1,0,30,a));TS_ASSERT(a);}
+ void testFullBankCannotEvictAndFirstHoleWins(){using namespace Reevengi::HD;EnemyCooldowns s;bool a=false;for(uint i=0;i<8;++i){TS_ASSERT(insertEnemyCooldown(s,0,i,30,a));TS_ASSERT(a);}TS_ASSERT(insertEnemyCooldown(s,0,99,30,a));TS_ASSERT(!a);s.ids[0][3]=255;TS_ASSERT(insertEnemyCooldown(s,0,99,12,a));TS_ASSERT(a);TS_ASSERT_EQUALS(s.ids[0][3],99U);TS_ASSERT_EQUALS(s.timers[0][3],12);}
+ void testSentinelAndNonpositiveDurationFollowSource(){using namespace Reevengi::HD;EnemyCooldowns s;bool a=true;TS_ASSERT(insertEnemyCooldown(s,2,255,30,a));TS_ASSERT(!a);TS_ASSERT(insertEnemyCooldown(s,2,3,-1,a));TS_ASSERT(a);TS_ASSERT_EQUALS(s.timers[2][0],-1);TS_ASSERT(advanceEnemyCooldowns(s,0));TS_ASSERT_EQUALS(s.ids[2][0],255U);}
+ void testInvalidReachedInputRefusesWithoutPartialTick(){using namespace Reevengi::HD;EnemyCooldowns s;bool a=true;TS_ASSERT(!insertEnemyCooldown(s,3,1,30,a));TS_ASSERT(a);TS_ASSERT(!insertEnemyCooldown(s,1,1,NAN,a));TS_ASSERT(a);TS_ASSERT_EQUALS(s.ids[1][0],255U);s.ids[0][0]=1;s.timers[0][0]=10;s.timers[2][7]=NAN;TS_ASSERT(!advanceEnemyCooldowns(s,1));TS_ASSERT_EQUALS(s.timers[0][0],10);}
+ void testRejectedDuplicateDoesNotReadIrrelevantDuration(){using namespace Reevengi::HD;EnemyCooldowns s;bool a=false;TS_ASSERT(insertEnemyCooldown(s,1,1,30,a));TS_ASSERT(a);TS_ASSERT(insertEnemyCooldown(s,1,1,NAN,a));TS_ASSERT(!a);TS_ASSERT_EQUALS(s.timers[1][0],30);}
+};

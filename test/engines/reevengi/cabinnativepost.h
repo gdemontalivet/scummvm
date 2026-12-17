@@ -1,0 +1,13 @@
+#include <cxxtest/TestSuite.h>
+#include "engines/reevengi/hd/cabinnativepost.h"
+using namespace Reevengi::HD;
+class CabinNativePostTestSuite:public CxxTest::TestSuite {
+ struct Host:CabinNativeRemovalHost,CabinNativeDeferredRemovalHost {uint linked=0,virtuals=0;bool admitted=true;bool removeLinkedFB4(Common::String&)override{++linked;return admitted;}bool removeVirtual3C(Common::String&)override{++virtuals;return admitted;}};
+public:
+ void testIdentityConstructorResetsDeferredByte(){CabinNativeLife a;a.deferredRemoveFE4=255;CabinNativeSerial serial;cabinNativeConstructIdentity5F66C0(serial,a);TS_ASSERT_EQUALS(a.deferredRemoveFE4,0U);}
+ void testCommonRemovalUnregistersButRetainsObjectAndPendingByte(){CabinNativeLifeRegistry r;CabinNativeLife a;a.present=true;a.flags0C=1;a.deferredRemoveFE4=1;Common::String e;bool ok;TS_ASSERT(r.register4EC3A0(a,&a,0x80000480,2,ok,e)&&ok);auto old=a.handle;Host h;TS_ASSERT(removeCabinNative5F6880(a,&r,h,e));TS_ASSERT(!r.resolve4EC610(old).life);TS_ASSERT_EQUALS(a.handle.high,0xffff0002U);TS_ASSERT_EQUALS(a.stateLow3(),3U);TS_ASSERT(a.present);TS_ASSERT_EQUALS(a.deferredRemoveFE4,1U);TS_ASSERT_EQUALS(h.linked,1U);TS_ASSERT_EQUALS(r.freeCount(),64U);}
+ void testProtectedActorStillReleasesLinkedObjectButKeepsRegistration(){CabinNativeLifeRegistry r;CabinNativeLife a;a.present=true;a.flags0C=0x2001;Common::String e;bool ok;TS_ASSERT(r.register4EC3A0(a,&a,0x80000480,2,ok,e)&&ok);auto old=a.handle;Host h;TS_ASSERT(removeCabinNative5F6880(a,&r,h,e));TS_ASSERT_EQUALS(r.resolve4EC610(old).life,&a);TS_ASSERT_EQUALS(a.handle.high,old.high);TS_ASSERT_EQUALS(a.flags0C,0x2001U);TS_ASSERT_EQUALS(h.linked,1U);}
+ void testNoManagerStillRunsSourceFlagsAndLinkedOwnerWithoutInvalidatingCachedWord(){CabinNativeLife a;a.flags0C=2;a.handle.high=0x10002;Host h;Common::String e;TS_ASSERT(removeCabinNative5F6880(a,nullptr,h,e));TS_ASSERT_EQUALS(a.stateLow3(),3U);TS_ASSERT_EQUALS(a.handle.high,0x10002U);TS_ASSERT_EQUALS(h.linked,1U);}
+ void testUnboundLinkedOwnerDoesNotFabricateFlagRemoval(){CabinNativeLife a;a.flags0C=1;Host h;h.admitted=false;Common::String e;TS_ASSERT(!removeCabinNative5F6880(a,nullptr,h,e));TS_ASSERT_EQUALS(a.flags0C,1U);TS_ASSERT_EQUALS(h.linked,1U);}
+ void testDeferredByteIsNonzeroGateAndNeverCleared(){CabinNativeLife a;Host h;Common::String e;TS_ASSERT(runCabinNativeDeferredRemoval5F68F0(a,h,e));TS_ASSERT_EQUALS(h.virtuals,0U);a.deferredRemoveFE4=128;TS_ASSERT(runCabinNativeDeferredRemoval5F68F0(a,h,e));TS_ASSERT_EQUALS(h.virtuals,1U);TS_ASSERT_EQUALS(a.deferredRemoveFE4,128U);h.admitted=false;TS_ASSERT(!runCabinNativeDeferredRemoval5F68F0(a,h,e));TS_ASSERT_EQUALS(h.virtuals,2U);}
+};

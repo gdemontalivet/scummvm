@@ -33,6 +33,7 @@ static const PlainGameDescriptor reevengiGames[] = {
 	{ "re1", "Resident Evil" },
 	{ "re2", "Resident Evil 2" },
 	{ "re3", "Resident Evil 3" },
+	{ "rehd", "Resident Evil HD Remaster (native prototype)" },
 	{ nullptr, nullptr }
 };
 
@@ -44,6 +45,8 @@ static const char *directoryGlobs[] = {
 	/* RE2 */
 	"pl0", "pl1", "regist",
 	"zmovie",
+	/* HD Remaster */
+	"nativePC", "arc",
 	0
 };
 
@@ -65,6 +68,20 @@ static const char *directoryGlobs[] = {
 	},
 
 static const ReevengiGameDescription gameDescriptions[] = {
+	{
+		{
+			"rehd", "Entrance hall prototype - incomplete gameplay",
+			{
+				{ "bhd.exe", 0, nullptr, AD_NO_SIZE },
+				{ "nativePC/arc/ingamecommon.arc", 0, nullptr, AD_NO_SIZE },
+				{ nullptr, 0, nullptr, AD_NO_SIZE }
+			},
+			Common::UNK_LANG, Common::kPlatformWindows,
+			ADGF_UNSTABLE, GUIO_NOMIDI
+		},
+		RType_REHD
+	},
+
 	REEVENGI_ENTRY("re1", ADGF_NO_FLAGS, Common::EN_USA, Common::kPlatformWindows, "horr/usa/data/capcom.ptc", "", RType_RE1)
 	REEVENGI_ENTRY("re1", ADGF_NO_FLAGS, Common::DE_DEU, Common::kPlatformWindows, "horr/ger/data/capcom.ptc", "", RType_RE1)
 	REEVENGI_ENTRY("re1", ADGF_NO_FLAGS, Common::JA_JPN, Common::kPlatformWindows, "horr/jpn/data/capcom.ptc", "", RType_RE1)
