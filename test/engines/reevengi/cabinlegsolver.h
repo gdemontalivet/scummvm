@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include <cxxtest/TestSuite.h>
+#include "engines/reevengi/hd/cabinlegsolver.h"
+#include "engines/reevengi/hd/cabinlegtrig.h"
+using namespace Reevengi::HD;
+class CabinLegSolverTest:public CxxTest::TestSuite {
+ static CabinLegMatrix identity(){CabinLegMatrix m;m.words[0]=m.words[5]=m.words[10]=m.words[15]=1;return m;}
+ static CabinLegDefinition definition(){CabinLegDefinition d;d.bound=d.profile.definitionBound=true;for(uint k=0;k<3;++k){d.joints[k].selector=20+k;d.joints[k].minimum=k?-175:-120;d.joints[k].maximum=k?0:160;}return d;}
+ static CabinLegPhysicalModel model(){CabinLegPhysicalModel m;m.currentWorldBound=true;m.epoch=7;m.root=identity();m.bones.resize(4);for(uint k=0;k<4;++k){m.bones[k].world=identity();m.bones[k].world.words[13]=50-k*11;m.bones[k].parent=k?int(k)-1:-1;m.bones[k].position=CabinLegPoint(0,-11,0,1);}for(uint k=0;k<3;++k)m.animationMap[20+k]=k+1;return m;}
+ struct Ground:CabinLegGroundOwner {uint calls=0;bool query(const CabinLegGroundQuery&,CabinLegGroundHit&h)override{++calls;h.outcome=0;return true;}};
+public:
+ void testMissingGroundOwnerCannotPublishARegisteredSolve(){auto d=definition();CabinLegSolver s;Common::String e;TS_ASSERT(initializeCabinLegSolver(d,s,e));auto m=model();bool applied=false;TS_ASSERT(!evaluateCabinLegSolver8F17D0(d,s,m,7,nullptr,nullptr,applied,e));TS_ASSERT_EQUALS(s.solveEpoch,0ULL);TS_ASSERT_EQUALS(m.bones[2].world.words[13],28.f);}
+ void testDisabledSolverKeepsFlagsAndNeverQueriesGround(){auto d=definition();CabinLegSolver s;Common::String e;TS_ASSERT(initializeCabinLegSolver(d,s,e));TS_ASSERT_EQUALS(s.ground.rememberedNormal.y,1.f);TS_ASSERT_EQUALS(s.ground.distance,200.f);s.profile.solverEnabled=false;s.profile.solverFlagsC4=0x100;auto m=model();Ground ground;bool applied=true;TS_ASSERT(evaluateCabinLegSolver8F17D0(d,s,m,7,&ground,nullptr,applied,e));TS_ASSERT(!applied);TS_ASSERT_EQUALS(ground.calls,0U);TS_ASSERT_EQUALS(s.profile.solverFlagsC4,0x100U);TS_ASSERT_EQUALS(s.ground.distance,200.f);}
+ void testOuterSolvePublishesRecordsBeforeLaterRegisteredJointCallbacks(){auto d=definition();CabinLegSolver s;Common::String e;TS_ASSERT(initializeCabinLegSolver(d,s,e));auto m=model();Ground ground;CabinLegSourcePackedXY trig(kSourceModernPacked);bool applied=false;TS_ASSERT(!applyCabinLegSolverJoint(s,m,1,7,applied,e));TS_ASSERT(evaluateCabinLegSolver8F17D0(d,s,m,7,&ground,&trig,applied,e));TS_ASSERT(applied);TS_ASSERT_EQUALS(s.solveEpoch,7ULL);TS_ASSERT_EQUALS(ground.calls,1U);TS_ASSERT(s.gathered[2].gathered);TS_ASSERT(applyCabinLegSolverJoint(s,m,1,7,applied,e));TS_ASSERT(!applyCabinLegSolverJoint(s,m,2,8,applied,e));}
+ void testWrongLegDefinitionCannotReuseAnExistingSolver(){auto d=definition();CabinLegSolver s;Common::String e;TS_ASSERT(initializeCabinLegSolver(d,s,e));d.joints[0].selector=16;auto m=model();Ground ground;bool applied=false;TS_ASSERT(!evaluateCabinLegSolver8F17D0(d,s,m,7,&ground,nullptr,applied,e));TS_ASSERT_EQUALS(ground.calls,0U);}
+ void testMalformedResourcePreservesTheExistingDefinition(){CabinLegDefinition d;d.id=77;d.bound=true;Common::Array<byte> bytes;bytes.resize(31,0);Common::String e;TS_ASSERT(!decodeCabinLegDefinition(bytes,d,e));TS_ASSERT(d.bound);TS_ASSERT_EQUALS(d.id,77U);}
+ void testGroundQueryCarriesTheRealResourceBindingFilter(){CabinLegGroundState s;s.scale=2;s.upper=30;s.lower=12;const auto q=cabinLegGroundQuery67FBA0(s,CabinLegPoint(1,100,3,0));TS_ASSERT_EQUALS(q.groupMask,1U);TS_ASSERT_EQUALS(q.triangleMask,0x8000U);TS_ASSERT_EQUALS(q.bucketMask,1U);TS_ASSERT_EQUALS(q.options,15U);TS_ASSERT_EQUALS(q.upper.y,160.f);TS_ASSERT_EQUALS(q.lower.y,76.f);}
+};

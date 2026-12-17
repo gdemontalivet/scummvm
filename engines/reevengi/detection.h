@@ -31,7 +31,8 @@ enum ReevengiGameType {
 	RType_RE1,
 	RType_RE2_LEON,
 	RType_RE2_CLAIRE,
-	RType_RE3
+	RType_RE3,
+	RType_REHD
 };
 
 struct GameFlags {
